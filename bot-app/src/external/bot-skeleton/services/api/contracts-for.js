@@ -1,5 +1,10 @@
 import { DURATIONS, TRADE_TYPE_CATEGORIES, TRADE_TYPES } from '../../../../components/shared/utils/common-data';
 import { config } from '../../constants/config';
+import {
+    DIGIT_TRADE_TYPE_CONTRACTS,
+    getDigitFallbackDurations,
+    isDigitTradeType,
+} from '../../utils/digit-contracts';
 import PendingPromise from '../../utils/pending-promise';
 import { api_base } from './api-base';
 
@@ -284,12 +289,23 @@ export default class ContractsFor {
         const contracts = await this.getContractsFor(symbol);
         const { DEFAULT_DURATION_DROPDOWN_OPTIONS } = config();
 
-        // Duration fallbacks when no contracts available
+        // Duration fallbacks when no contracts available. Digit contracts are tick-only, so never offer
+        // seconds/minutes/hours/days for them.
         if (contracts.length === 0) {
-            return DURATIONS;
+            return isDigitTradeType(trade_type) ? getDigitFallbackDurations() : DURATIONS;
         }
 
-        const contracts_for_category = await this.getContractsByTradeType(symbol, trade_type);
+        let contracts_for_category = await this.getContractsByTradeType(symbol, trade_type);
+
+        // Digits: use only the contracts of the selected trade type (Matches/Differs, Even/Odd or Over/Under),
+        // so the durations offered are exactly the ones the server allows for them.
+        if (isDigitTradeType(trade_type)) {
+            const trade_type_contracts = DIGIT_TRADE_TYPE_CONTRACTS[trade_type];
+            const digit_contracts = contracts_for_category.filter(c => trade_type_contracts.includes(c.contract_type));
+            if (digit_contracts.length > 0) {
+                contracts_for_category = digit_contracts;
+            }
+        }
         const durations = [];
         const getDurationIndex = input =>
             DEFAULT_DURATION_DROPDOWN_OPTIONS.findIndex(d => d[1] === input.replace(/\d+/g, ''));
@@ -356,7 +372,7 @@ export default class ContractsFor {
         }
 
         if (durations.length === 0) {
-            return DURATIONS;
+            return isDigitTradeType(trade_type) ? getDigitFallbackDurations() : DURATIONS;
         }
         // Maintain order based on duration unit
         return durations.sort((a, b) => getDurationIndex(a.unit) - getDurationIndex(b.unit));

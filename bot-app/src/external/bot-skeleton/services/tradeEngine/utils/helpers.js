@@ -2,8 +2,36 @@ import { findValueByKeyRecursively, formatTime, getRoundedNumber, isEmptyObject 
 import { getLocalizedErrorMessage } from '@/constants/backend-error-messages';
 import { config } from '@/external/bot-skeleton/constants';
 import { localize } from '@deriv-com/translations';
+import { digitContractNeedsPrediction, formatDigitBarrier, isDigitContract } from '../../../utils/digit-contracts';
 import { observer as globalObserver } from '../../../utils/observer';
 import { error as logError } from './broadcast';
+
+/**
+ * Aplica la predicción / barrera del bloque "Trade options" a los parámetros de la API.
+ *  - Contratos de dígitos (DIGITMATCH / DIFF / OVER / UNDER): la predicción viaja como `barrier`
+ *    (texto con un entero 0-9). NO se envía `selected_tick`, que es exclusivo de TICKHIGH / TICKLOW.
+ *  - DIGITEVEN / DIGITODD: no llevan predicción ni barrera, aunque el bloque conserve un valor antiguo.
+ *  - Resto de contratos: comportamiento original (selected_tick / barrier / barrierOffset).
+ */
+const applyPredictionParams = (params, contract_type, trade_option) => {
+    if (isDigitContract(contract_type)) {
+        if (digitContractNeedsPrediction(contract_type)) {
+            const barrier = formatDigitBarrier(trade_option.prediction);
+            if (barrier !== undefined) {
+                params.barrier = barrier;
+            }
+        }
+        return;
+    }
+    if (trade_option.prediction !== undefined) {
+        params.selected_tick = trade_option.prediction;
+    }
+    if (!['TICKLOW', 'TICKHIGH'].includes(contract_type) && trade_option.prediction !== undefined) {
+        params.barrier = trade_option.prediction;
+    } else if (trade_option.barrierOffset !== undefined) {
+        params.barrier = trade_option.barrierOffset;
+    }
+};
 
 export const tradeOptionToProposal = (trade_option, purchase_reference) =>
     trade_option.contractTypes.map(type => {
@@ -22,14 +50,7 @@ export const tradeOptionToProposal = (trade_option, purchase_reference) =>
             proposal: 1,
             underlying_symbol: trade_option.symbol,
         };
-        if (trade_option.prediction !== undefined) {
-            proposal.selected_tick = trade_option.prediction;
-        }
-        if (!['TICKLOW', 'TICKHIGH'].includes(type) && trade_option.prediction !== undefined) {
-            proposal.barrier = trade_option.prediction;
-        } else if (trade_option.barrierOffset !== undefined) {
-            proposal.barrier = trade_option.barrierOffset;
-        }
+        applyPredictionParams(proposal, type, trade_option);
         if (trade_option.secondBarrierOffset !== undefined) {
             proposal.barrier2 = trade_option.secondBarrierOffset;
         }
@@ -58,14 +79,7 @@ export const tradeOptionToBuy = (contract_type, trade_option) => {
             underlying_symbol: trade_option.symbol,
         },
     };
-    if (trade_option.prediction !== undefined) {
-        buy.parameters.selected_tick = trade_option.prediction;
-    }
-    if (!['TICKLOW', 'TICKHIGH'].includes(contract_type) && trade_option.prediction !== undefined) {
-        buy.parameters.barrier = trade_option.prediction;
-    } else if (trade_option.barrierOffset !== undefined) {
-        buy.parameters.barrier = trade_option.barrierOffset;
-    }
+    applyPredictionParams(buy.parameters, contract_type, trade_option);
     if (trade_option.secondBarrierOffset !== undefined) {
         buy.parameters.barrier2 = trade_option.secondBarrierOffset;
     }
@@ -120,10 +134,12 @@ export const getDirection = ticks => {
     return direction;
 };
 
-export const getLastDigit = tick => {
+// `pip_size` es opcional: si `tick` llega como número, se formatea con la precisión del instrumento
+// para no perder ceros finales (1234.50 -> 0). Si llega como texto se usa tal cual.
+export const getLastDigit = (tick, pip_size) => {
     let number_string = tick;
     if (typeof number_string === 'number') {
-        number_string = String(number_string);
+        number_string = Number.isInteger(pip_size) && pip_size >= 0 ? tick.toFixed(pip_size) : String(number_string);
     }
     return Number(number_string[number_string.length - 1]);
 };

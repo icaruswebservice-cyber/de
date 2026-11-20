@@ -1,6 +1,13 @@
 import { getRoundedNumber } from '@/components/shared';
 import { getLocalizedErrorMessage } from '@/constants/backend-error-messages';
+import { localize } from '@deriv-com/translations';
 import { LogTypes } from '../../../constants/messages';
+import {
+    digitContractNeedsPrediction,
+    getCommonDigitRange,
+    isDigitContract,
+    validateDigitPrediction,
+} from '../../../utils/digit-contracts';
 import { createError } from '../../../utils/error';
 import { observer as globalObserver } from '../../../utils/observer';
 import { info, log } from '../utils/broadcast';
@@ -122,7 +129,57 @@ export default Engine =>
                 tradeOptions.limit_order.stop_loss = stop_loss;
             }
 
+            this.validateDigitOptions(tradeOptions);
+
             return tradeOptions;
+        }
+
+        // Convierte el resultado de validateDigitPrediction en un error comprensible.
+        buildDigitError(result, contract_types, prediction) {
+            const { min, max } = result.min !== undefined ? result : getCommonDigitRange(contract_types, undefined) ?? { min: 0, max: 9 };
+            const params = { min, max };
+
+            if (result.code === 'out_of_range') {
+                return createError(
+                    'OptionError',
+                    localize(
+                        'Prediction {{prediction}} is not valid for this contract. Choose a digit from {{min}} to {{max}}.',
+                        { prediction, ...params }
+                    )
+                );
+            }
+            if (result.code === 'not_integer') {
+                return createError(
+                    'OptionError',
+                    localize('Prediction must be a whole digit from {{min}} to {{max}}.', params)
+                );
+            }
+            return createError('OptionError', localize('Prediction is required. Choose a digit from {{min}} to {{max}}.', params));
+        }
+
+        // Al iniciar (Bot.start) se piden cotizaciones para TODOS los tipos del bloque (p. ej. Over y Under),
+        // por eso aquí la predicción debe ser un dígito entero válido para AL MENOS uno de ellos
+        // (Over 0 o Under 9 siguen siendo válidos para uno solo). La comprobación estricta por tipo
+        // se hace en validateDigitPurchase, justo antes de comprar.
+        validateDigitOptions(tradeOptions) {
+            const contract_types = this.options?.contractTypes ?? [];
+            const { prediction } = tradeOptions;
+            const results = contract_types
+                .filter(type => digitContractNeedsPrediction(type))
+                .map(type => validateDigitPrediction([type], prediction));
+
+            if (results.length === 0 || results.some(result => result.valid)) return;
+
+            throw this.buildDigitError(results[0], contract_types, prediction);
+        }
+
+        // Validación estricta del tipo concreto que se va a comprar. Devuelve un Error o null.
+        validateDigitPurchase(contract_type) {
+            if (!isDigitContract(contract_type) || !this.tradeOptions) return null;
+
+            const result = validateDigitPrediction([contract_type], this.tradeOptions.prediction);
+
+            return result.valid ? null : this.buildDigitError(result, [contract_type], this.tradeOptions.prediction);
         }
 
         getAccountStat() {

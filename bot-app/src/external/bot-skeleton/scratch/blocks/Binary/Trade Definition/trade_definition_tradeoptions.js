@@ -4,6 +4,12 @@ import { isAuthorizing$ } from '@/external/bot-skeleton/services/api/observables
 import { localize } from '@deriv-com/translations';
 import { DURATIONS } from '../../../../../../components/shared/utils/common-data';
 import { config } from '../../../../constants/config';
+import {
+    DIGIT_DEFAULT_PREDICTION,
+    DIGIT_TRADE_TYPE_MODES,
+    getDigitFallbackDurations,
+    isDigitTradeType,
+} from '../../../../utils/digit-contracts';
 import ApiHelpers from '../../../../services/api/api-helpers';
 import DBotStore from '../../../dbot-store';
 import {
@@ -13,6 +19,10 @@ import {
     runIrreversibleEvents,
     setCurrency,
 } from '../../../utils';
+import { isDigitPredictionInvalid, refreshDigitPicker, removeDigitPicker } from './digit-picker';
+
+// Duraciones de respaldo (solo si el servidor no las entrega). Los contratos de dígitos son solo de ticks.
+const getFallbackDurations = trade_type => (isDigitTradeType(trade_type) ? getDigitFallbackDurations() : DURATIONS);
 
 window.Blockly.Blocks.trade_definition_tradeoptions = {
     durations: [],
@@ -190,10 +200,16 @@ window.Blockly.Blocks.trade_definition_tradeoptions = {
                 this.updateDurationInput(false, false);
             }
         }
+
+        // Mantiene el selector visual de dígitos sincronizado con el valor / tipo de operación.
+        if (!event.isUiEvent) {
+            refreshDigitPicker(this);
+        }
     },
     createPredictionInput(prediction_range) {
         runIrreversibleEvents(() => {
             if (prediction_range.length === 0) {
+                removeDigitPicker(this);
                 this.removeInput('PREDICTION_LABEL', true);
                 this.removeInput('PREDICTION', true);
             } else if (!this.getInput('PREDICTION')) {
@@ -386,7 +402,7 @@ window.Blockly.Blocks.trade_definition_tradeoptions = {
                 .then(durations => {
                     // Use fallback if no durations received
                     if (!durations || durations.length === 0) {
-                        durations = DURATIONS;
+                        durations = getFallbackDurations(this.selected_trade_type);
                     }
 
                     // Keep duration in memory so we can later reference them for validation
@@ -416,9 +432,10 @@ window.Blockly.Blocks.trade_definition_tradeoptions = {
                 })
                 .catch(error => {
                     // Use fallback on error
-                    this.durations = DURATIONS;
+                    const fallback_durations = getFallbackDurations(this.selected_trade_type);
+                    this.durations = fallback_durations;
                     const duration_field_dropdown = this.getField('DURATIONTYPE_LIST');
-                    const duration_options = DURATIONS.map(duration => [duration.display, duration.unit]);
+                    const duration_options = fallback_durations.map(duration => [duration.display, duration.unit]);
 
                     duration_field_dropdown?.updateOptions(duration_options, {
                         default_value: should_use_default_unit ? undefined : duration_field_dropdown.getValue(),
@@ -510,7 +527,8 @@ window.Blockly.Blocks.trade_definition_tradeoptions = {
                     const target_block = connection.targetBlock();
 
                     if (target_block && target_block.isShadow()) {
-                        const initial_prediction = Math.max(1, prediction_range[0]);
+                        const initial_prediction =
+                            DIGIT_DEFAULT_PREDICTION[this.selected_trade_type] ?? Math.max(1, prediction_range[0]);
 
                         runIrreversibleEvents(() => {
                             target_block.setFieldValue(initial_prediction, 'NUM');
@@ -518,6 +536,8 @@ window.Blockly.Blocks.trade_definition_tradeoptions = {
                     }
                 }
             }
+
+            refreshDigitPicker(this);
         });
     },
     enforceSingleBarrierType(barrier_input_name, should_force_distinct) {
@@ -565,7 +585,7 @@ window.Blockly.Blocks.trade_definition_tradeoptions = {
     },
     restricted_parents: ['trade_definition'],
     getRequiredValueInputs() {
-        return {
+        const required_inputs = {
             AMOUNT: input => {
                 const input_number = Number(input);
                 const max_payout = this.amount_limits?.max_payout;
@@ -616,6 +636,15 @@ window.Blockly.Blocks.trade_definition_tradeoptions = {
                 return false;
             },
         };
+
+        // Matches/Differs (0-9) y Over/Under (0-8 / 1-9): la predicción debe ser un dígito válido.
+        // Even/Odd no tienen input PREDICTION, así que no se valida nada.
+        const digit_mode = DIGIT_TRADE_TYPE_MODES[this.selected_trade_type];
+        if (this.getInput('PREDICTION') && digit_mode && digit_mode !== 'parity') {
+            required_inputs.PREDICTION = input => isDigitPredictionInvalid(this, input);
+        }
+
+        return required_inputs;
     },
 };
 

@@ -47,6 +47,15 @@ export default Engine =>
                 return Promise.resolve();
             }
 
+            // Contratos de dígitos: la predicción debe ser válida para el tipo exacto que se compra
+            // (Over 0-8, Under 1-9, Matches/Differs 0-9). Nunca se envía una compra con parámetros inválidos.
+            const digit_error = this.validateDigitPurchase?.(contract_type);
+            if (digit_error) {
+                logError(digit_error.message);
+                contractStatus({ id: 'contract.purchase_failed', data: digit_error.message });
+                return Promise.reject(digit_error);
+            }
+
             const onSuccess = response => {
                 // Don't unnecessarily send a forget request for a purchased contract.
                 const { buy } = response;
