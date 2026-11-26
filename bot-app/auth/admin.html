@@ -89,6 +89,15 @@
   .seg input:focus-visible + label{outline:2px solid var(--red);outline-offset:2px;}
   .hint{font-size:12px;color:var(--text-muted);margin-top:6px;line-height:1.4;}
   .status.temp{background:rgba(255,184,0,.14);color:#ffb800;margin-left:6px;}
+  .status.susp{background:rgba(255,68,79,.16);color:var(--red);margin-left:6px;}
+  .acc.is-suspended .avatar{opacity:.5;}
+  .acc-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;}
+  .btn.warn{border-color:rgba(255,184,0,.45);color:#ffb800;}
+  .btn.warn:hover{border-color:#ffb800;color:#ffb800;}
+  .btn.danger{border-color:rgba(255,68,79,.45);color:var(--red);}
+  .btn.danger:hover{border-color:var(--red);color:var(--red);}
+  .btn.ok{border-color:rgba(0,208,163,.45);color:var(--green);}
+  .btn.ok:hover{border-color:var(--green);color:var(--green);}
   .mins-row{display:flex;align-items:center;gap:10px;}
   .mins-row input{width:110px;text-align:center;font-weight:700;}
   .mins-row span{color:var(--text-muted);font-size:14px;}
@@ -296,20 +305,24 @@
     if(!accounts.length){ $('list').innerHTML = '<p class="empty">Aún no hay cuentas registradas.</p>'; return; }
 
     $('list').innerHTML = accounts.map(a => `
-      <div class="acc ${a.used ? 'is-used' : ''}" data-id="${esc(a.id)}">
+      <div class="acc ${a.used ? 'is-used' : ''} ${a.suspended ? 'is-suspended' : ''}" data-id="${esc(a.id)}">
         <div class="acc-main">
           <div class="avatar">${esc(a.initials)}</div>
           <div class="acc-name">
             <strong>${esc(a.name)}</strong>
-            <span class="status ${a.used ? 'used' : 'free'}">${a.used ? 'Código usado' : 'Disponible'}</span>${a.temporary ? `<span class="status temp">Temporal · ${esc(a.tempMinutes)} min</span>` : ''}
+            <span class="status ${a.used ? 'used' : 'free'}">${a.used ? 'Código usado' : 'Disponible'}</span>${a.temporary ? `<span class="status temp">Temporal · ${esc(a.tempMinutes)} min</span>` : ''}${a.suspended ? '<span class="status susp">Suspendido</span>' : ''}
           </div>
         </div>
         <div class="acc-code">
           <div class="code-val">${esc(a.code)}</div>
           <button class="btn ghost" data-copy="${esc(a.code)}" type="button">Copiar</button>
         </div>
-        <div style="margin-top:8px">
+        <div class="acc-actions">
           <button class="btn ghost" data-info="${esc(a.id)}" type="button">Ver más información</button>
+          ${a.suspended
+            ? `<button class="btn ghost ok" data-suspend="${esc(a.id)}" data-to="0" type="button">Reactivar</button>`
+            : `<button class="btn ghost warn" data-suspend="${esc(a.id)}" data-to="1" type="button">Suspender</button>`}
+          <button class="btn ghost danger" data-del="${esc(a.id)}" data-name="${esc(a.name)}" type="button">Eliminar</button>
         </div>
         <div class="info hidden" id="info-${esc(a.id)}"></div>
       </div>`).join('');
@@ -333,6 +346,32 @@
       return;
     }
 
+    const suspBtn = e.target.closest('[data-suspend]');
+    if(suspBtn){
+      const id = suspBtn.dataset.suspend;
+      const suspend = suspBtn.dataset.to === '1';
+      suspBtn.disabled = true;
+      try{
+        await api('/api/admin/accounts/' + encodeURIComponent(id) + '/suspend', { method:'POST', body: JSON.stringify({ suspended: suspend }) });
+        toast(suspend ? 'Cuenta suspendida' : 'Cuenta reactivada');
+        await loadList(id);
+      }catch(err){ suspBtn.disabled = false; if(err.status === 401) location.reload(); else toast(err.message); }
+      return;
+    }
+
+    const delBtn = e.target.closest('[data-del]');
+    if(delBtn){
+      const id = delBtn.dataset.del;
+      if(!confirm('¿Eliminar a "' + delBtn.dataset.name + '"?\nSe borra la cuenta y su código, y si tiene una sesión abierta se cerrará. No se puede deshacer.')) return;
+      delBtn.disabled = true;
+      try{
+        await api('/api/admin/accounts/' + encodeURIComponent(id), { method:'DELETE' });
+        toast('Cuenta eliminada');
+        await loadList();
+      }catch(err){ delBtn.disabled = false; if(err.status === 401) location.reload(); else toast(err.message); }
+      return;
+    }
+
     const infoBtn = e.target.closest('[data-info]');
     if(infoBtn){
       const id = infoBtn.dataset.info;
@@ -348,6 +387,7 @@
           <dt>Creada</dt><dd>${fmt(a.createdAt)}</dd>
           <dt>Tipo de acceso</dt><dd>${a.temporary ? `Temporal (${esc(a.tempMinutes)} minutos)` : 'Permanente'}</dd>
           <dt>Estado</dt><dd>${a.used ? 'Usado (ya inició sesión)' : 'Disponible (sin usar)'}</dd>
+          <dt>Servicio</dt><dd>${a.suspended ? 'Suspendido' : 'Activo'}</dd>
           <dt>Inició sesión</dt><dd>${fmt(a.usedAt)}</dd>
           ${a.usedUserAgent ? `<dt>Dispositivo</dt><dd>${esc(a.usedUserAgent)}</dd>` : ''}
         </dl>`;
