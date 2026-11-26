@@ -10,7 +10,7 @@
  *  - /admin        → panel administrativo (protegido con ADMIN_PASSWORD):
  *                    crear cuentas (con opción de inicio de sesión temporal,
  *                    15 minutos por defecto y ajustable), ver lista, copiar
- *                    código, ver más info.
+ *                    código, ver más info, suspender/reactivar y eliminar cuentas.
  *  - /api/...      → API usada por login.html, admin.html y home.html.
  *  - todo lo demás → archivos de dist/ (home.html, options.html, app React…)
  *                    únicamente con sesión válida.
@@ -103,7 +103,8 @@ const SESSION_SECRET = (() => {
 
 // ------------------------------------------------------------------ almacenamiento
 // Ambas implementaciones exponen la misma interfaz asíncrona:
-//   init(), list(), getById(id), create(data), redeem(code, info)
+//   init(), list(), getById(id), create(data), redeem(code, info),
+//   setSuspended(id, bool), remove(id)
 // redeem() marca el código como usado de forma ATÓMICA: si dos personas
 // envían el mismo código a la vez, solo una entra.
 
@@ -122,6 +123,7 @@ function rowToAccount(r) {
         usedUserAgent: r.used_user_agent || null,
         temporary: !!r.temporary,
         tempMinutes: normalizeTempMinutes(r.temp_minutes || DEFAULT_TEMP_MINUTES),
+        suspended: !!r.suspended,
     };
 }
 
@@ -163,6 +165,7 @@ function createPgStore(url) {
             // Cuentas ya existentes: agrega la columna sin tocar los datos.
             await pool.query('ALTER TABLE accounts ADD COLUMN IF NOT EXISTS temporary BOOLEAN NOT NULL DEFAULT false');
             await pool.query('ALTER TABLE accounts ADD COLUMN IF NOT EXISTS temp_minutes INTEGER NOT NULL DEFAULT 15');
+            await pool.query('ALTER TABLE accounts ADD COLUMN IF NOT EXISTS suspended BOOLEAN NOT NULL DEFAULT false');
         },
         async list() {
             const { rows } = await pool.query('SELECT * FROM accounts ORDER BY created_at DESC');
@@ -187,6 +190,14 @@ function createPgStore(url) {
                 }
             }
             throw new Error('No fue posible generar un código único');
+        },
+        async setSuspended(id, suspended) {
+            const { rows } = await pool.query('UPDATE accounts SET suspended = $2 WHERE id = $1 RETURNING *', [id, !!suspended]);
+            return rowToAccount(rows[0]);
+        },
+        async remove(id) {
+            const r = await pool.query('DELETE FROM accounts WHERE id = $1', [id]);
+            return r.rowCount > 0;
         },
         async redeem(code, { ip, userAgent }) {
             const { rows } = await pool.query(
@@ -239,10 +250,25 @@ function createFileStore(file) {
                 usedAt: null,
                 temporary: !!temporary,
                 tempMinutes: normalizeTempMinutes(tempMinutes),
+                suspended: false,
             };
             data.accounts.push(account);
             save();
             return account;
+        },
+        async setSuspended(id, suspended) {
+            const account = data.accounts.find(a => a.id === id);
+            if (!account) return null;
+            account.suspended = !!suspended;
+            save();
+            return account;
+        },
+        async remove(id) {
+            const i = data.accounts.findIndex(a => a.id === id);
+            if (i < 0) return false;
+            data.accounts.splice(i, 1);
+            save();
+            return true;
         },
         async redeem(code, { ip, userAgent }) {
             const account = data.accounts.find(a => a.code === code);
@@ -285,6 +311,7 @@ function publicAccount(a) {
         usedAt: a.usedAt || null,
         temporary: !!a.temporary,
         tempMinutes: normalizeTempMinutes(a.tempMinutes || DEFAULT_TEMP_MINUTES),
+        suspended: !!a.suspended,
     };
 }
 
@@ -390,6 +417,30 @@ function sendJson(res, status, data, extraHeaders) {
 function redirect(res, location) {
     res.writeHead(302, { ...SECURITY_HEADERS, Location: location, 'Cache-Control': 'no-store' });
     res.end();
+}
+
+// Pantalla de cuenta suspendida: página totalmente blanca con el aviso arriba del todo.
+const SUSPENDED_HTML =
+    '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">' +
+    '<meta name="viewport" content="width=device-width, initial-scale=1">' +
+    '<meta name="robots" content="noindex, nofollow"><title>Suspended</title>' +
+    '<style>html,body{margin:0;padding:0;background:#fff;color:#000;min-height:100%}' +
+    'p{margin:0;padding:10px 12px;font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}</style>' +
+    '</head><body><p>This service has been suspended by its owner.</p></body></html>';
+
+function sendSuspended(req, res, asHtml) {
+    if (!asHtml) {
+        res.writeHead(403, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+        return res.end('This service has been suspended by its owner.');
+    }
+    const buf = Buffer.from(SUSPENDED_HTML, 'utf8');
+    res.writeHead(403, {
+        ...SECURITY_HEADERS,
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-store, no-cache, must-revalidate',
+        'Content-Length': buf.length,
+    });
+    res.end(req.method === 'HEAD' ? undefined : buf);
 }
 
 function readJsonBody(req, limit = 10 * 1024) {
@@ -655,6 +706,7 @@ async function handleApi(req, res, pathname) {
         } catch (err) {
             console.error('[db]', err.message);
         }
+        if (acc && acc.suspended) return sendJson(res, 403, { error: 'Suspendido', suspended: true });
         return sendJson(res, 200, {
             name: acc ? acc.name : s.n,
             initials: acc ? acc.initials : s.i,
@@ -737,7 +789,26 @@ async function handleApi(req, res, pathname) {
             return sendJson(res, 201, { account: publicAccount(account) });
         }
 
+        const ms = pathname.match(/^\/api\/admin\/accounts\/([0-9a-f-]{36})\/suspend$/i);
+        if (ms && method === 'POST') {
+            let body;
+            try {
+                body = await readJsonBody(req);
+            } catch (_) {
+                return sendJson(res, 400, { error: 'Solicitud inválida' });
+            }
+            const suspended = body.suspended === true || body.suspended === 'true';
+            const acc = await store.setSuspended(ms[1].toLowerCase(), suspended);
+            if (!acc) return sendJson(res, 404, { error: 'Cuenta no encontrada' });
+            return sendJson(res, 200, { account: publicAccount(acc) });
+        }
+
         const m = pathname.match(/^\/api\/admin\/accounts\/([0-9a-f-]{36})$/i);
+        if (m && method === 'DELETE') {
+            const ok = await store.remove(m[1].toLowerCase());
+            if (!ok) return sendJson(res, 404, { error: 'Cuenta no encontrada' });
+            return sendJson(res, 200, { ok: true });
+        }
         if (m && method === 'GET') {
             const acc = await store.getById(m[1].toLowerCase());
             if (!acc) return sendJson(res, 404, { error: 'Cuenta no encontrada' });
@@ -793,6 +864,29 @@ const server = http.createServer(async (req, res) => {
         // Cronómetro de sesión temporal (se inyecta en el HTML solo a cuentas temporales).
         const session = getUserSession(req);
         const injectTimer = !!session.tmp;
+
+        // Cuenta suspendida o eliminada: se revisa en cada carga/recarga de página.
+        if (wantsHtml(req, pathname)) {
+            let acc = null;
+            try {
+                acc = await store.getById(session.aid);
+            } catch (err) {
+                console.error('[db]', err.message);
+                res.writeHead(503, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+                return res.end('Servicio no disponible, intenta de nuevo.');
+            }
+            if (!acc) {
+                // Cuenta eliminada por el admin: se cierra la sesión.
+                res.writeHead(302, {
+                    ...SECURITY_HEADERS,
+                    Location: '/login',
+                    'Cache-Control': 'no-store',
+                    'Set-Cookie': cookieString(USER_COOKIE, '', 0, req),
+                });
+                return res.end();
+            }
+            if (acc.suspended) return sendSuspended(req, res, true);
+        }
         if (pathname === '/__temp-timer.js') {
             return sendFile(req, res, path.join(AUTH_DIR, 'temp-timer.js'), { 'Cache-Control': 'no-cache' });
         }
