@@ -28,6 +28,7 @@
 <title>Home | Deriv</title>
 <meta name="description" content="Simulador educativo independiente. No es Deriv ni ninguna plataforma de trading real, y no gestiona dinero real.">
 <link rel="stylesheet" href="assets/sim/css/browser-frame.css?v=20261017zq">
+<link rel="stylesheet" href="assets/sim/css/digit-analyzer.css?v=1">
 <link rel="stylesheet" href="assets/sim/css/deriv-desktop.css?v=20261017zq">
 <link rel="stylesheet" href="assets/sim/css/deriv-mobile.css?v=20261017zq" media="(max-width:860px)">
 <link rel="stylesheet" href="assets/sim/css/deriv-icons.css?v=20261017zq">
@@ -248,6 +249,11 @@
         <i class="fa-solid fa-chevron-right" style="color:var(--text-muted); font-size:0.8125rem;"></i>
       </div>
 
+      <div class="balance-manager-card" id="digitAnalyzerRow" role="button" tabindex="0" style="cursor:pointer; display:flex; align-items:center; justify-content:space-between;">
+        <span class="balance-manager-name">Digit Analyzer</span>
+        <span style="display:flex;align-items:center;"><span class="da-row-state" id="daRowState">Desactivado</span><i class="fa-solid fa-chevron-right" style="color:var(--text-muted); font-size:0.8125rem;"></i></span>
+      </div>
+
       <div class="balance-manager-card">
         <div class="balance-manager-header">
           <span class="balance-manager-name">Porcentaje de ganancia</span>
@@ -306,6 +312,15 @@
     </div>
   </div>
 
+
+  <div class="notif-panel" id="daPanel" aria-label="Digit Analyzer">
+    <div class="notif-panel-header">
+      <button class="notif-back-btn" id="daBack" aria-label="Volver"><i class="fa-solid fa-arrow-left"></i></button>
+      <div class="notif-title">Digit Analyzer</div>
+      <label class="da-head-switch"><input type="checkbox" id="daSwitch" aria-label="Activar o desactivar el analizador"> Activo</label>
+    </div>
+    <div class="notif-body" id="daBody"></div>
+  </div>
 
 <script>window.TL_CUSTOM_EYE = true;</script>
 <script src="assets/sim/js/deriv-shell.js?v=20261017zq"></script>
@@ -558,6 +573,8 @@
   })();
 
 </script>
+<script src="assets/sim/js/digit-engine.js?v=1"></script>
+<script src="assets/sim/js/digit-analyzer.js?v=1"></script>
 
 </body>
 </html>

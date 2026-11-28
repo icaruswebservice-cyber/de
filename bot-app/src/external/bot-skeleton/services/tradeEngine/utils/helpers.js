@@ -2,7 +2,12 @@ import { findValueByKeyRecursively, formatTime, getRoundedNumber, isEmptyObject 
 import { getLocalizedErrorMessage } from '@/constants/backend-error-messages';
 import { config } from '@/external/bot-skeleton/constants';
 import { localize } from '@deriv-com/translations';
-import { digitContractNeedsPrediction, formatDigitBarrier, isDigitContract } from '../../../utils/digit-contracts';
+import {
+    digitContractNeedsPrediction,
+    formatDigitBarrier,
+    getLastDigitFromQuote,
+    isDigitContract,
+} from '../../../utils/digit-contracts';
 import { observer as globalObserver } from '../../../utils/observer';
 import { error as logError } from './broadcast';
 
@@ -137,11 +142,9 @@ export const getDirection = ticks => {
 // `pip_size` es opcional: si `tick` llega como número, se formatea con la precisión del instrumento
 // para no perder ceros finales (1234.50 -> 0). Si llega como texto se usa tal cual.
 export const getLastDigit = (tick, pip_size) => {
-    let number_string = tick;
-    if (typeof number_string === 'number') {
-        number_string = Number.isInteger(pip_size) && pip_size >= 0 ? tick.toFixed(pip_size) : String(number_string);
-    }
-    return Number(number_string[number_string.length - 1]);
+    // Fuente única de verdad: getLastDigitFromQuote (digit-contracts). Se conserva NaN para entradas inválidas.
+    const digit = getLastDigitFromQuote(tick, pip_size);
+    return digit === null ? NaN : digit;
 };
 
 export const getLastDigitForList = (tick, pip_size = 0) => {

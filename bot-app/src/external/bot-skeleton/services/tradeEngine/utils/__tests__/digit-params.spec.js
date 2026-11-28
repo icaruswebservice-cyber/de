@@ -62,4 +62,10 @@ describe('parámetros de contratación de dígitos', () => {
         expect(getLastDigit(1234.5, 2)).toBe(0);
         expect(getLastDigit(1234.57, 2)).toBe(7);
     });
+
+    it('getLastDigit devuelve NaN para entradas inválidas y coincide con getLastDigitFromQuote', () => {
+        expect(getLastDigit('')).toBeNaN();
+        expect(getLastDigit(undefined, 2)).toBeNaN();
+        expect(getLastDigit(0.1, 5)).toBe(0);
+    });
 });
