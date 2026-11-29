@@ -5,11 +5,16 @@ import {
     getCommonDigitRange,
     getDigitFallbackDurations,
     getDigitRange,
+    DIGIT_CONTRACT_LABELS,
+    getDigitTradeTypeRange,
     getLastDigitFromQuote,
+    getTheoreticalWinProbability,
     getWinningDigits,
     isDigitTradeType,
+    normalizePipSize,
     parseDigit,
     validateDigitPrediction,
+    verifyDigitSettlement,
 } from '../digit-contracts';
 
 const DIGITS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
@@ -163,5 +168,110 @@ describe('digit-contracts: validación', () => {
         expect(validateDigitPrediction(['DIGITEVEN', 'DIGITODD'], undefined).valid).toBe(true);
         expect(validateDigitPrediction(['DIGITEVEN'], 99).valid).toBe(true);
         expect(validateDigitPrediction(['TICKHIGH'], 3).valid).toBe(true);
+    });
+});
+
+describe('digit-contracts: precisión del símbolo (pip)', () => {
+    it('normalizePipSize acepta decimales (entero) o valor de pip, y no adivina', () => {
+        expect(normalizePipSize(2)).toBe(2);
+        expect(normalizePipSize('3')).toBe(3);
+        expect(normalizePipSize(0)).toBe(0);
+        expect(normalizePipSize(0.01)).toBe(2);
+        expect(normalizePipSize(0.0001)).toBe(4);
+        [undefined, null, '', -1, 0.03, 2.5, NaN, 'x', 99].forEach(v => expect(normalizePipSize(v)).toBeNull());
+    });
+
+    it('cotizaciones con distintos decimales conservan el último dígito', () => {
+        expect(getLastDigitFromQuote(1234.5, 2)).toBe(0); // R_100: 2 decimales
+        expect(getLastDigitFromQuote(1234.5, 3)).toBe(0); // 3 decimales
+        expect(getLastDigitFromQuote(1234.5, 4)).toBe(0);
+        expect(getLastDigitFromQuote(1234, 0)).toBe(4); // índice sin decimales
+        expect(getLastDigitFromQuote(0.00012, 5)).toBe(2);
+        expect(getLastDigitFromQuote(1234.5, 0.01)).toBe(0); // pip como valor
+        expect(getLastDigitFromQuote('10.10')).toBe(0);
+    });
+
+    it('no redondea: 5.678 con 3 decimales termina en 8, no en 7 ni 6', () => {
+        expect(getLastDigitFromQuote(5.678, 3)).toBe(8);
+        expect(getLastDigitFromQuote('5.678')).toBe(8);
+    });
+
+    it('rechaza notación científica e infinitos', () => {
+        expect(getLastDigitFromQuote(1e-7)).toBeNull();
+        expect(getLastDigitFromQuote('1e-7')).toBeNull();
+        expect(getLastDigitFromQuote(Infinity, 2)).toBeNull();
+    });
+});
+
+describe('digit-contracts: probabilidad teórica (modelo uniforme)', () => {
+    it('Matches 10%, Differs 90%, Even/Odd 50%, Over/Under según la barrera', () => {
+        expect(getTheoreticalWinProbability('DIGITMATCH', 4)).toBe(0.1);
+        expect(getTheoreticalWinProbability('DIGITDIFF', 4)).toBe(0.9);
+        expect(getTheoreticalWinProbability('DIGITEVEN')).toBe(0.5);
+        expect(getTheoreticalWinProbability('DIGITODD', 7)).toBe(0.5); // Odd ignora cualquier predicción
+        expect(getTheoreticalWinProbability('DIGITOVER', 0)).toBeCloseTo(0.9);
+        expect(getTheoreticalWinProbability('DIGITOVER', 8)).toBeCloseTo(0.1);
+        expect(getTheoreticalWinProbability('DIGITUNDER', 1)).toBeCloseTo(0.1);
+        expect(getTheoreticalWinProbability('DIGITUNDER', 9)).toBeCloseTo(0.9);
+    });
+
+    it('predicción inválida o contrato ajeno -> null (no se inventa)', () => {
+        expect(getTheoreticalWinProbability('DIGITMATCH', 10)).toBeNull();
+        expect(getTheoreticalWinProbability('DIGITMATCH', undefined)).toBeNull();
+        expect(getTheoreticalWinProbability('DIGITOVER', 9)).toBeNull();
+        expect(getTheoreticalWinProbability('CALL', 1)).toBeNull();
+    });
+
+    it('la suma de dígitos ganadores / 10 coincide con la probabilidad teórica', () => {
+        ['DIGITMATCH', 'DIGITDIFF', 'DIGITEVEN', 'DIGITODD'].forEach(type =>
+            DIGITS.forEach(d =>
+                expect(getWinningDigits(type, d).length / 10).toBeCloseTo(getTheoreticalWinProbability(type, d))
+            )
+        );
+    });
+});
+
+describe('digit-contracts: rango por tipo de operación y etiquetas', () => {
+    it('respaldo cuando el servidor no informa last_digit_range', () => {
+        expect(getDigitTradeTypeRange('matchesdiffers')).toEqual(DIGITS); // antes se ofrecía solo 1-8
+        expect(getDigitTradeTypeRange('overunder')).toEqual(DIGITS); // unión Over 0-8 / Under 1-9
+        expect(getDigitTradeTypeRange('evenodd')).toEqual([]);
+        expect(getDigitTradeTypeRange('callput')).toEqual([]);
+    });
+
+    it('etiquetas de los seis contratos', () => {
+        expect(DIGIT_CONTRACT_LABELS).toEqual({
+            DIGITMATCH: 'Matches',
+            DIGITDIFF: 'Differs',
+            DIGITEVEN: 'Even',
+            DIGITODD: 'Odd',
+            DIGITOVER: 'Over',
+            DIGITUNDER: 'Under',
+        });
+    });
+});
+
+describe('digit-contracts: verificación del resultado informado por Deriv', () => {
+    it('coincide: Matches ganado con el dígito de salida igual al barrier', () => {
+        expect(
+            verifyDigitSettlement({ contract_type: 'DIGITMATCH', barrier: '7', exit_tick_display_value: '1234.567', status: 'won' })
+        ).toMatchObject({ checked: true, matches: true, last_digit: 7 });
+    });
+
+    it('detecta incoherencias', () => {
+        const r = verifyDigitSettlement({ contract_type: 'DIGITMATCH', barrier: '7', exit_tick_display_value: '1234.568', status: 'won' });
+        expect(r).toMatchObject({ checked: true, matches: false, expected: 'loss', actual: 'win' });
+    });
+
+    it('Even/Odd no usan barrier aunque el contrato lo traiga', () => {
+        expect(verifyDigitSettlement({ contract_type: 'DIGITEVEN', barrier: '3', exit_tick_display_value: '10.20', status: 'won' }).matches).toBe(true);
+        expect(verifyDigitSettlement({ contract_type: 'DIGITODD', barrier: '2', exit_tick_display_value: '10.21', status: 'won' }).matches).toBe(true);
+        expect(verifyDigitSettlement({ contract_type: 'DIGITODD', exit_tick_display_value: '10.20', status: 'lost' }).matches).toBe(true);
+    });
+
+    it('sin datos suficientes o contrato ajeno: no verifica', () => {
+        expect(verifyDigitSettlement({ contract_type: 'CALL', status: 'won' })).toEqual({ checked: false });
+        expect(verifyDigitSettlement({ contract_type: 'DIGITMATCH', barrier: '1', status: 'open' })).toEqual({ checked: false });
+        expect(verifyDigitSettlement(null)).toEqual({ checked: false });
     });
 });

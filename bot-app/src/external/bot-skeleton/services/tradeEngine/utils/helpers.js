@@ -139,17 +139,14 @@ export const getDirection = ticks => {
     return direction;
 };
 
-// `pip_size` es opcional: si `tick` llega como número, se formatea con la precisión del instrumento
-// para no perder ceros finales (1234.50 -> 0). Si llega como texto se usa tal cual.
-export const getLastDigit = (tick, pip_size) => {
-    // Fuente única de verdad: getLastDigitFromQuote (digit-contracts). Se conserva NaN para entradas inválidas.
-    const digit = getLastDigitFromQuote(tick, pip_size);
-    return digit === null ? NaN : digit;
-};
+// Delegan en getLastDigitFromQuote (digit-contracts.js), la única fuente de verdad del último dígito.
+// `pip_size` es opcional: si `tick` llega como número se formatea con la precisión del instrumento
+// para no perder ceros finales (1234.50 -> 0). Si llega como texto se usa tal cual. Devuelve NaN si no hay dígito.
+export const getLastDigit = (tick, pip_size) => getLastDigitFromQuote(tick, pip_size) ?? NaN;
 
 export const getLastDigitForList = (tick, pip_size = 0) => {
-    const value = Number(tick).toFixed(pip_size);
-    return value[value.length - 1];
+    const digit = getLastDigitFromQuote(Number(tick), pip_size);
+    return digit === null ? '' : String(digit);
 };
 
 const getBackoffDelayInMs = (error_obj, delay_index) => {

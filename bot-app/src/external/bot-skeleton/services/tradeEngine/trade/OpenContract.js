@@ -1,5 +1,6 @@
 import { getRoundedNumber } from '@/components/shared';
 import { api_base } from '../../api/api-base';
+import { verifyDigitSettlement } from '../../../utils/digit-contracts';
 import { contract as broadcastContract, contractStatus } from '../utils/broadcast';
 import { openContractReceived, sell } from './state/actions';
 
@@ -25,6 +26,12 @@ export default Engine =>
                         this.contractId = '';
                         clearTimeout(this.transaction_recovery_timeout);
                         this.updateTotals(contract);
+                        // Verificación de coherencia (no bloquea): resultado de Deriv vs regla local del dígito.
+                        const settlement = verifyDigitSettlement(contract);
+                        if (settlement.checked && !settlement.matches) {
+                            // eslint-disable-next-line no-console
+                            console.warn('[digit-contracts] Resultado distinto al esperado por la regla local', settlement, contract.contract_id);
+                        }
                         contractStatus({
                             id: 'contract.sold',
                             data: contract.transaction_ids.sell,

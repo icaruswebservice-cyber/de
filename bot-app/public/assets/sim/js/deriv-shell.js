@@ -122,6 +122,12 @@
     };
     return '<div class="balance-manager-card" id="ppAspecto" style="cursor:pointer;display:flex;align-items:center;justify-content:space-between;">' +
         '<span class="balance-manager-name">Aspecto</span><i class="ic ic-pr_chev"></i></div>' +
+      '<div class="balance-manager-card da-vars" id="ppDigitAnalyzer">' +
+        '<div class="balance-manager-header"><span class="balance-manager-name">Digit Analyzer</span>' +
+          '<label class="da-switch" title="Activar o desactivar el analizador"><input type="checkbox" data-da-toggle aria-label="Activar Digit Analyzer"><span></span></label></div>' +
+        '<p class="da-card-status" data-da-status>Desactivado</p>' +
+        '<p class="da-card-status">Estadística de Matches, Even y Odd con ticks y cotizaciones reales de Deriv, comparador de pagos y simulador. Es análisis descriptivo: no predice ni garantiza resultados, y no compra contratos.</p>' +
+        '<button type="button" class="da-open" data-da-open>Abrir panel</button></div>' +
       '<div class="balance-manager-card"><div class="balance-manager-header"><span class="balance-manager-name">Porcentaje de ganancia</span></div>' +
         '<label class="pp-radio"><input type="radio" name="ppWinMode" id="ppWinDefault"><span>Predeterminado de Deriv — <span id="ppWinDefaultLabel">51.8%</span></span></label>' +
         '<label class="pp-radio"><input type="radio" name="ppWinMode" id="ppWinCustom"><span>Personalizada</span></label>' +
@@ -185,6 +191,21 @@
     return render;
   }
 
+  // Digit Analyzer: se carga bajo demanda en las páginas que no lo incluyen (home.html ya lo trae).
+  function ensureDigitAnalyzer() {
+    // Espera a que termine de parsearse la página: así se ven los <script> estáticos (home.html) y no se carga dos veces.
+    if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', ensureDigitAnalyzer, { once: true }); return; }
+    var V = '?v=20261129a';
+    if (!document.querySelector('link[href*="digit-analyzer.css"]')) {
+      var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'assets/sim/css/digit-analyzer.css' + V; document.head.appendChild(l);
+    }
+    if (window.DigitAnalyzerUI || document.querySelector('script[src*="digit-analyzer.js"]')) return;
+    var core = document.createElement('script');
+    core.src = 'assets/sim/js/digit-core.js' + V;
+    core.onload = function () { var a = document.createElement('script'); a.src = 'assets/sim/js/digit-analyzer.js' + V; document.body.appendChild(a); };
+    document.body.appendChild(core);
+  }
+
   function buildNotif() {
     var d = document.createElement('div');
     d.className = 'dd-notif'; d.id = 'ddNotif'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Notificaciones');
@@ -194,6 +215,7 @@
         '<div class="dd-nt-menu" hidden><button data-nt="read">Marcar todo como leído</button></div></div>' +
       '<div class="dd-nt-body dd-nt-settings">' + settingsHTML() + '</div>' +
       '<div class="dd-nt-foot">Inbox by <svg viewBox="0 0 12 12" width="10" height="10" fill="currentColor"><path d="M6 0l1.6 4.4L12 6 7.600 7.600 6 12 4.400 7.600 0 6l4.400-1.600z"/></svg> Novu</div>';
+    ensureDigitAnalyzer();
     var renderSettings = wireSettings(d);
     // Correos "enviados" (simulados): aparecen 3 minutos después de solicitar un retiro.
     var mailBox = document.createElement('div'); mailBox.className = 'dd-nt-mails';

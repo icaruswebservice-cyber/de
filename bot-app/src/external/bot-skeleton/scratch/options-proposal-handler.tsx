@@ -1,7 +1,9 @@
 import { CONTRACT_TYPES } from '@/components/shared';
+import { formatDigitBarrier } from '../utils/digit-contracts';
 
-// Default barrier values
-const DEFAULT_DIGIT_BARRIER = 5;
+// Barrera de sondeo (solo para comprobar disponibilidad del contrato en Quick Strategy; 5 es válido para
+// Matches, Differs, Over y Under). Si el llamador informa una predicción se usa esa. Even/Odd nunca llevan barrera.
+const DEFAULT_DIGIT_PREDICTION = 5;
 
 interface OptionsProposalRequest {
     amount?: number | string;
@@ -12,7 +14,7 @@ interface OptionsProposalRequest {
     duration?: number;
     duration_unit?: string;
     proposal: number;
-    barrier?: number;
+    barrier?: string;
 }
 
 interface InputValues {
@@ -23,6 +25,7 @@ interface InputValues {
     duration: number;
     duration_unit: string;
     basis: string;
+    prediction?: number | string;
 }
 
 interface WebSocket {
@@ -100,7 +103,9 @@ export const requestOptionsProposalForQS = (
 
     // Type guard to check if the contract type is one of our digit contracts
     if (digit_contracts.includes(contract_type as any)) {
-        proposal_request.barrier = DEFAULT_DIGIT_BARRIER;
+        // La API espera `barrier` como texto con un entero (formatDigitBarrier: única fuente de verdad).
+        proposal_request.barrier =
+            formatDigitBarrier(input_values.prediction) ?? formatDigitBarrier(DEFAULT_DIGIT_PREDICTION);
     }
 
     // Handle undefined WebSocket case

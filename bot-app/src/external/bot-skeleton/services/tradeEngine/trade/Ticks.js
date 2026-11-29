@@ -134,7 +134,7 @@ export default Engine =>
         }
         getLastDigitsFromList(ticks) {
             const digits = ticks.map(tick => {
-                return getLastDigit(tick.toFixed(this.getPipSize()));
+                return getLastDigit(tick, this.getPipSize());
             });
             return digits;
         }

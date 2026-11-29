@@ -2,8 +2,8 @@ import { DURATIONS, TRADE_TYPE_CATEGORIES, TRADE_TYPES } from '../../../../compo
 import { config } from '../../constants/config';
 import {
     DIGIT_TRADE_TYPE_CONTRACTS,
-    getCommonDigitRange,
     getDigitFallbackDurations,
+    getDigitTradeTypeRange,
     isDigitTradeType,
 } from '../../utils/digit-contracts';
 import PendingPromise from '../../utils/pending-promise';
@@ -397,16 +397,8 @@ export default class ContractsFor {
             if (contract && contract.last_digit_range) {
                 prediction_range.push(...contract.last_digit_range);
             } else {
-                // Sin last_digit_range del servidor: rango según el contrato (Matches/Differs 0-9, Over/Under 1-8).
-                // Antes se usaba siempre 1-8, lo que impedía elegir 0 y 9 en Matches/Differs.
-                const common = isDigitTradeType(trade_type)
-                    ? getCommonDigitRange(DIGIT_TRADE_TYPE_CONTRACTS[trade_type])
-                    : null;
-                if (common && common.min <= common.max) {
-                    for (let d = common.min; d <= common.max; d++) prediction_range.push(d);
-                } else {
-                    prediction_range.push(1, 2, 3, 4, 5, 6, 7, 8);
-                }
+                // Respaldo según las reglas reales: Matches/Differs 0-9, Over 0-8, Under 1-9 (antes: 1-8 fijo).
+                prediction_range.push(...getDigitTradeTypeRange(trade_type));
             }
         }
 

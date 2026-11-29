@@ -50,6 +50,15 @@ export const DIGIT_DEFAULT_PREDICTION = {
 
 export const isDigitContract = contract_type => Object.prototype.hasOwnProperty.call(DIGIT_CONTRACT_RULES, contract_type);
 
+export const DIGIT_CONTRACT_LABELS = {
+    DIGITMATCH: 'Matches',
+    DIGITDIFF: 'Differs',
+    DIGITEVEN: 'Even',
+    DIGITODD: 'Odd',
+    DIGITOVER: 'Over',
+    DIGITUNDER: 'Under',
+};
+
 export const digitContractNeedsPrediction = contract_type => !!DIGIT_CONTRACT_RULES[contract_type]?.needs_prediction;
 
 /**
@@ -140,19 +149,81 @@ export const formatDigitBarrier = prediction => {
 };
 
 /**
- * Último dígito de una cotización respetando la precisión del instrumento.
- * Si llega un número se formatea con `pip_size` (sin redondeos que alteren el dígito: 1234.50 -> 0).
- * Si llega texto se usa tal cual (ya viene con la precisión del servidor).
+ * Precisión (nº de decimales) de un instrumento. Acepta:
+ *   - `pip_size` de la API de ticks (entero de decimales, p. ej. 2 o "3");
+ *   - `pip` de active_symbols como valor (p. ej. 0.001 -> 3 decimales).
+ * Devuelve null si no se puede determinar con certeza (nunca se adivina).
+ */
+export const normalizePipSize = value => {
+    if (value === null || value === undefined || value === '') return null;
+    const n = typeof value === 'string' ? Number(value.trim()) : value;
+    if (typeof n !== 'number' || !Number.isFinite(n) || n < 0) return null;
+    if (Number.isInteger(n)) return n <= 10 ? n : null;
+    if (n > 0 && n < 1) {
+        const decimals = Math.round(-Math.log10(n));
+        return Math.abs(10 ** -decimals - n) < 1e-12 && decimals <= 10 ? decimals : null;
+    }
+    return null;
+};
+
+/**
+ * Último dígito de una cotización respetando la precisión del instrumento. ÚNICA fuente de verdad:
+ * el motor del bot (Ticks / helpers), el evaluador y el Digit Analyzer delegan aquí.
+ *  - Texto: se usa tal cual (ya viene con los decimales del servidor, "1234.50" -> 0).
+ *  - Número con `pip_size`: se formatea con toFixed(pip_size) (no se pierden ceros finales).
+ *  - Número SIN `pip_size`: se usa String(n), que puede omitir ceros finales; el llamador debe pasar pip_size.
+ * Nunca redondea a menos decimales que la cotización original.
  */
 export const getLastDigitFromQuote = (quote, pip_size) => {
     let text;
     if (typeof quote === 'number') {
-        text = Number.isInteger(pip_size) && pip_size >= 0 ? quote.toFixed(pip_size) : String(quote);
+        if (!Number.isFinite(quote)) return null;
+        const decimals = normalizePipSize(pip_size);
+        text = decimals !== null ? quote.toFixed(decimals) : String(quote);
     } else {
         text = String(quote ?? '').trim();
     }
+    // Notación científica (1e-7) no tiene un último dígito de cotización fiable.
+    if (/e/i.test(text)) return null;
     const last_char = text[text.length - 1];
     return /^\d$/.test(last_char ?? '') ? Number(last_char) : null;
+};
+
+/**
+ * Probabilidad TEÓRICA de ganar bajo el modelo uniforme de 10 dígitos equiprobables e independientes
+ * (válido para los índices sintéticos). No es una estimación de los datos ni una cotización.
+ */
+export const getTheoreticalWinProbability = (contract_type, prediction) => {
+    const rule = DIGIT_CONTRACT_RULES[contract_type];
+    if (!rule) return null;
+    if (!rule.needs_prediction) return 0.5;
+    const digit = parseDigit(prediction);
+    if (digit === null || digit < rule.min || digit > rule.max) return null;
+    switch (contract_type) {
+        case 'DIGITMATCH':
+            return 0.1;
+        case 'DIGITDIFF':
+            return 0.9;
+        case 'DIGITOVER':
+            return (9 - digit) / 10;
+        case 'DIGITUNDER':
+            return digit / 10;
+        default:
+            return null;
+    }
+};
+
+/**
+ * Predicciones que acepta un tipo de operación del bloque (matchesdiffers / overunder): unión de los
+ * rangos de sus contratos. Lista vacía para Even/Odd (sin predicción) y tipos que no son de dígitos.
+ * Se usa como respaldo cuando el servidor no informa `last_digit_range`.
+ */
+export const getDigitTradeTypeRange = (trade_type, server_range) => {
+    const ranges = (DIGIT_TRADE_TYPE_CONTRACTS[trade_type] ?? []).map(type => getDigitRange(type, server_range)).filter(Boolean);
+    if (ranges.length === 0) return [];
+    const min = Math.min(...ranges.map(r => r.min));
+    const max = Math.max(...ranges.map(r => r.max));
+    return Array.from({ length: Math.max(0, max - min + 1) }, (_, i) => min + i);
 };
 
 /** Resultado teórico de un contrato de dígitos a partir de la cotización final. */
@@ -191,4 +262,29 @@ export const getWinningDigits = (contract_type, prediction) => {
     const digit = parseDigit(prediction);
     if (digit === null) return [];
     return all.filter(d => evaluateDigitContract(contract_type, digit, String(d)) === 'win');
+};
+
+/**
+ * Compara el resultado informado por Deriv (`status` won/lost) con el resultado teórico recalculado desde
+ * `exit_tick_display_value` y `barrier`. Es solo una verificación de coherencia (la fuente de verdad del
+ * pago es siempre Deriv). Devuelve { checked: false } si faltan datos o el contrato no es de dígitos.
+ */
+export const verifyDigitSettlement = contract => {
+    if (!contract || !isDigitContract(contract.contract_type)) return { checked: false };
+    const actual = contract.status === 'won' ? 'win' : contract.status === 'lost' ? 'loss' : null;
+    if (!actual) return { checked: false };
+    const needs_prediction = digitContractNeedsPrediction(contract.contract_type);
+    const expected = evaluateDigitContract(
+        contract.contract_type,
+        needs_prediction ? contract.barrier : null,
+        contract.exit_tick_display_value
+    );
+    if (expected === null) return { checked: false };
+    return {
+        checked: true,
+        matches: expected === actual,
+        expected,
+        actual,
+        last_digit: getLastDigitFromQuote(contract.exit_tick_display_value),
+    };
 };
