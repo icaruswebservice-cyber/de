@@ -2,6 +2,7 @@
  * Genera public/assets/sim/js/digit-core.js a partir de las fuentes ESM del bot:
  *   src/external/bot-skeleton/utils/digit-contracts.js   (reglas de Matches / Differs / Even / Odd / Over / Under)
  *   src/external/bot-skeleton/utils/digit-analytics.js   (economía, estadística, sugerencias, backtesting)
+ *   src/external/bot-skeleton/utils/recovery-strategy.js (recuperación de pérdidas, objetivo de ganancia, límites)
  *
  * Home (public/home.html) es una página estática sin bundler; este script evita duplicar las reglas:
  * el archivo generado es la MISMA lógica, envuelta en un IIFE que expone `window.DigitCore`.
@@ -15,7 +16,7 @@ const path = require('path');
 const ROOT = path.join(__dirname, '..');
 const UTILS = path.join(ROOT, 'src/external/bot-skeleton/utils');
 const TARGET = path.join(ROOT, 'public/assets/sim/js/digit-core.js');
-const SOURCES = ['digit-contracts.js', 'digit-analytics.js'];
+const SOURCES = ['digit-contracts.js', 'digit-analytics.js', 'recovery-strategy.js'];
 
 const transform = source => {
     // Quita los imports internos (todo queda en el mismo ámbito del IIFE).

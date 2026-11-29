@@ -1,7 +1,9 @@
+import { localize } from '@deriv-com/translations';
 import { LogTypes } from '../../../constants/messages';
+import { resolveParityContractType } from '../../../utils/digit-contracts';
 import { mobileTradeLog } from '../../../utils/mobile-trade-debug';
 import { api_base } from '../../api/api-base';
-import { contractStatus, error as logError, info, log } from '../utils/broadcast';
+import { contractStatus, error as logError, info, log, notify } from '../utils/broadcast';
 import { doUntilDone, getUUID, recoverFromError, tradeOptionToBuy } from '../utils/helpers';
 import { purchaseSuccessful } from './state/actions';
 import { BEFORE_PURCHASE } from './state/constants';
@@ -45,6 +47,21 @@ export default Engine =>
             // Prevent calling purchase twice
             if (this.store.getState().scope !== BEFORE_PURCHASE) {
                 return Promise.resolve();
+            }
+
+            // Even/Odd con dígito de paridad elegido en Bot Builder: 0,2,4,6,8 -> Even; 1,3,5,7,9 -> Odd.
+            // Solo cambia el TIPO de contrato (nunca añade barrera) y no afecta a Matches/Differs/Over/Under.
+            const requested_contract_type = contract_type;
+            contract_type = resolveParityContractType(contract_type, this.tradeOptions?.parity_digit);
+            if (contract_type !== requested_contract_type) {
+                notify(
+                    'info',
+                    localize('Parity digit {{digit}} selected: buying {{type}} instead of {{requested}}.', {
+                        digit: this.tradeOptions.parity_digit,
+                        type: contract_type === 'DIGITEVEN' ? 'Even' : 'Odd',
+                        requested: requested_contract_type === 'DIGITEVEN' ? 'Even' : 'Odd',
+                    })
+                );
             }
 
             // Contratos de dígitos: la predicción debe ser válida para el tipo exacto que se compra
@@ -171,43 +188,80 @@ export default Engine =>
                     }, PURCHASE_FIRST_CHECK_MS);
                 });
 
-            if (this.is_proposal_subscription_required) {
-                let selected_proposal;
-                try {
-                    selected_proposal = this.selectProposal(contract_type);
-                } catch (error) {
-                    contractStatus({ id: 'contract.purchase_sent', data: 0 });
-                    return watchPurchase(Promise.reject(error), 'selectProposal');
-                }
-                const { id, askPrice } = selected_proposal;
+            // Flujo estándar de compra (propuesta suscrita o compra directa).
+            const purchaseStandard = () => {
+                if (this.is_proposal_subscription_required) {
+                    let selected_proposal;
+                    try {
+                        selected_proposal = this.selectProposal(contract_type);
+                    } catch (error) {
+                        contractStatus({ id: 'contract.purchase_sent', data: 0 });
+                        return watchPurchase(Promise.reject(error), 'selectProposal');
+                    }
+                    const { id, askPrice } = selected_proposal;
 
-                const action = () => api_base.api.send({ buy: id, price: askPrice });
+                    const action = () => api_base.api.send({ buy: id, price: askPrice });
+
+                    this.isSold = false;
+
+                    mobileTradeLog('Purchase requested', { contract_type, askPrice });
+                    contractStatus({
+                        id: 'contract.purchase_sent',
+                        data: askPrice,
+                    });
+
+                    if (!this.options.timeMachineEnabled) {
+                        return watchPurchase(doUntilDone(action), 'proposal:doUntilDone');
+                    }
+
+                    const recovered_promise = recoverFromError(
+                        action,
+                        (errorCode, makeDelay) => {
+                            // if disconnected no need to resubscription (handled by live-api)
+                            if (errorCode !== 'DisconnectError') {
+                                this.renewProposalsOnPurchase();
+                            } else {
+                                this.clearProposals();
+                            }
+
+                            const unsubscribe = this.store.subscribe(() => {
+                                const { scope, proposalsReady } = this.store.getState();
+                                if (scope === BEFORE_PURCHASE && proposalsReady) {
+                                    makeDelay().then(() => this.observer.emit('REVERT', 'before'));
+                                    unsubscribe();
+                                }
+                            });
+                        },
+                        ['PriceMoved', 'InvalidContractProposal'],
+                        delayIndex++
+                    );
+
+                    return watchPurchase(recovered_promise, 'proposal:recoverFromError');
+                }
+                const trade_option = tradeOptionToBuy(contract_type, this.tradeOptions);
+                const action = () => api_base.api.send(trade_option);
 
                 this.isSold = false;
 
-                mobileTradeLog('Purchase requested', { contract_type, askPrice });
+                mobileTradeLog('Purchase requested', { contract_type, amount: this.tradeOptions.amount });
                 contractStatus({
                     id: 'contract.purchase_sent',
-                    data: askPrice,
+                    data: this.tradeOptions.amount,
                 });
 
                 if (!this.options.timeMachineEnabled) {
-                    return watchPurchase(doUntilDone(action), 'proposal:doUntilDone');
+                    return watchPurchase(doUntilDone(action), 'direct:doUntilDone');
                 }
 
                 const recovered_promise = recoverFromError(
                     action,
                     (errorCode, makeDelay) => {
-                        // if disconnected no need to resubscription (handled by live-api)
-                        if (errorCode !== 'DisconnectError') {
-                            this.renewProposalsOnPurchase();
-                        } else {
+                        if (errorCode === 'DisconnectError') {
                             this.clearProposals();
                         }
-
                         const unsubscribe = this.store.subscribe(() => {
-                            const { scope, proposalsReady } = this.store.getState();
-                            if (scope === BEFORE_PURCHASE && proposalsReady) {
+                            const { scope } = this.store.getState();
+                            if (scope === BEFORE_PURCHASE) {
                                 makeDelay().then(() => this.observer.emit('REVERT', 'before'));
                                 unsubscribe();
                             }
@@ -217,42 +271,32 @@ export default Engine =>
                     delayIndex++
                 );
 
-                return watchPurchase(recovered_promise, 'proposal:recoverFromError');
-            }
-            const trade_option = tradeOptionToBuy(contract_type, this.tradeOptions);
-            const action = () => api_base.api.send(trade_option);
+                return watchPurchase(recovered_promise, 'direct:recoverFromError');
+            };
 
-            this.isSold = false;
+            // Estrategia de recuperación (Home → Aumentar probabilidad de ganancia / Porcentaje de ganancia):
+            // solo Matches/Even/Odd. Pide una cotización REAL, calcula el stake y compra esa propuesta.
+            // En la fase de espera (stake base) solo comprueba límites y continúa con el flujo estándar.
+            if (this.isRecoveryActive?.(contract_type)) {
+                this.isSold = false;
+                return this.prepareRecoveryPurchase(contract_type).then(
+                    plan => {
+                        if (!plan) return purchaseStandard();
 
-            mobileTradeLog('Purchase requested', { contract_type, amount: this.tradeOptions.amount });
-            contractStatus({
-                id: 'contract.purchase_sent',
-                data: this.tradeOptions.amount,
-            });
-
-            if (!this.options.timeMachineEnabled) {
-                return watchPurchase(doUntilDone(action), 'direct:doUntilDone');
-            }
-
-            const recovered_promise = recoverFromError(
-                action,
-                (errorCode, makeDelay) => {
-                    if (errorCode === 'DisconnectError') {
-                        this.clearProposals();
+                        this.announceRecoveryPlan(plan.plan);
+                        mobileTradeLog('Purchase requested (recovery)', { contract_type, askPrice: plan.askPrice });
+                        contractStatus({ id: 'contract.purchase_sent', data: plan.askPrice });
+                        const action = () => api_base.api.send({ buy: plan.id, price: plan.askPrice });
+                        return watchPurchase(doUntilDone(action), 'recovery:doUntilDone');
+                    },
+                    error => {
+                        contractStatus({ id: 'contract.purchase_sent', data: 0 });
+                        return watchPurchase(Promise.reject(error), 'recovery:prepare');
                     }
-                    const unsubscribe = this.store.subscribe(() => {
-                        const { scope } = this.store.getState();
-                        if (scope === BEFORE_PURCHASE) {
-                            makeDelay().then(() => this.observer.emit('REVERT', 'before'));
-                            unsubscribe();
-                        }
-                    });
-                },
-                ['PriceMoved', 'InvalidContractProposal'],
-                delayIndex++
-            );
+                );
+            }
 
-            return watchPurchase(recovered_promise, 'direct:recoverFromError');
+            return purchaseStandard();
         }
         getPurchaseReference = () => purchase_reference;
         regeneratePurchaseReference = () => {

@@ -19,7 +19,9 @@ import {
  *   select    Matches / Differs: 10 botones, uno seleccionado.
  *   threshold Over / Under: 10 botones; el dígito de referencia queda resaltado y los dígitos
  *             mayores / menores se marcan con flechas.
- *   parity    Even / Odd: sin predicción; representa las dos categorías, solo informativo.
+ *   parity    Even / Odd: sin predicción ni barrera. Pulsar un dígito elige la PARIDAD (0,2,4,6,8 = Even;
+ *             1,3,5,7,9 = Odd) y se guarda en `block.parity_digit` (mutación del bloque). Pulsar de nuevo el
+ *             mismo dígito lo quita. El dígito nunca se envía como barrera: solo decide Even u Odd al comprar.
  */
 
 const CELL_W = 20;
@@ -68,10 +70,11 @@ export const getFieldDigitPickerClass = () => {
         }
 
         isInteractive() {
-            return this.mode !== 'parity' && !this.is_dynamic;
+            return this.mode === 'parity' || !this.is_dynamic;
         }
 
         isDigitAllowed(digit) {
+            if (this.mode === 'parity') return digit >= 0 && digit <= 9;
             return digit >= this.allowed_min && digit <= this.allowed_max;
         }
 
@@ -269,9 +272,9 @@ export const getFieldDigitPickerClass = () => {
                     this.drawCaption(group, 21, y + CELL_H / 2 + 3, row.label.toUpperCase(), 'start');
                     row.digits.forEach((digit, i) => {
                         this.drawCell(group, 62 + i * (CELL_W + GAP), y, digit, {
-                            selected: false,
+                            selected: selected === digit,
                             dim: false,
-                            interactive: false,
+                            interactive: true,
                             filled: row.is_even,
                         });
                     });
@@ -345,6 +348,30 @@ export const removeDigitPicker = block => {
     block.removeInput(DIGIT_PICKER_SPACER, true);
 };
 
+/** Guarda el dígito de paridad en el bloque (mutación, así se serializa) y avisa a Blockly para guardar / deshacer. */
+export const setParityDigit = (block, digit) => {
+    const { Blockly } = window;
+    const next = digit === null || digit === undefined ? null : parseDigit(digit);
+    if (block.parity_digit === next || (block.parity_digit === undefined && next === null)) return;
+    let old_mutation;
+    try {
+        old_mutation = Blockly.Xml.domToText(block.mutationToDom());
+    } catch (e) {
+        old_mutation = undefined;
+    }
+    block.parity_digit = next;
+    try {
+        if (old_mutation !== undefined) {
+            Blockly.Events.fire(
+                new Blockly.Events.BlockChange(block, 'mutation', null, old_mutation, Blockly.Xml.domToText(block.mutationToDom()))
+            );
+        }
+    } catch (e) {
+        // sin evento: el valor igualmente queda en el bloque y se serializa al guardar
+    }
+    block.getField(DIGIT_PICKER_FIELD)?.setSelectedDigit(next);
+};
+
 const ensureDigitPicker = block => {
     let field = block.getField(DIGIT_PICKER_FIELD);
     if (field) return field;
@@ -352,6 +379,10 @@ const ensureDigitPicker = block => {
     const Field = getFieldDigitPickerClass();
     field = new Field(0, undefined, {
         on_select: digit => {
+            if (DIGIT_TRADE_TYPE_MODES[block.selected_trade_type] === 'parity') {
+                setParityDigit(block, block.parity_digit === digit ? null : digit);
+                return;
+            }
             const target = getPredictionTarget(block);
             // Solo se escribe si hay un bloque numérico conectado (si es una variable, no se toca).
             if (target?.getField('NUM')) {
@@ -384,7 +415,12 @@ export const refreshDigitPicker = block => {
         const field = ensureDigitPicker(block);
         field.setMode(mode);
 
-        if (mode === 'parity') return;
+        if (mode === 'parity') {
+            field.setSelectedDigit(parseDigit(block.parity_digit));
+            return;
+        }
+        // Fuera de Even/Odd el dígito de paridad no aplica: se descarta para que no se serialice ni se emita.
+        if (block.parity_digit !== null && block.parity_digit !== undefined) block.parity_digit = null;
 
         const { min, max } = getAllowedDigitRange(block, block.selected_trade_type);
         field.setAllowedRange(min, max);

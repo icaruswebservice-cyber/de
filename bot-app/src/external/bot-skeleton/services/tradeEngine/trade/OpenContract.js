@@ -26,6 +26,8 @@ export default Engine =>
                         this.contractId = '';
                         clearTimeout(this.transaction_recovery_timeout);
                         this.updateTotals(contract);
+                        // Estrategia de recuperación: registra pérdida/ganancia del ciclo (solo si la compra la gestionó).
+                        this.recordRecoveryResult?.(contract);
                         // Verificación de coherencia (no bloquea): resultado de Deriv vs regla local del dígito.
                         const settlement = verifyDigitSettlement(contract);
                         if (settlement.checked && !settlement.matches) {

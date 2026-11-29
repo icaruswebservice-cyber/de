@@ -5,6 +5,7 @@ import { LogTypes } from '../../../constants/messages';
 import {
     digitContractNeedsPrediction,
     getCommonDigitRange,
+    hasParityDigit,
     isDigitContract,
     validateDigitPrediction,
 } from '../../../utils/digit-contracts';
@@ -36,6 +37,8 @@ export default Engine =>
         clearStatistics() {
             this.sessionRuns = 0;
             this.sessionProfit = 0;
+            // El ciclo de recuperación (pérdidas acumuladas) se reinicia con las estadísticas.
+            this.resetRecoveryState?.();
             if (!this.accountInfo) return;
             const { loginid: accountID } = this.accountInfo;
             globalStat[accountID] = { ...skeleton };
@@ -130,6 +133,7 @@ export default Engine =>
             }
 
             this.validateDigitOptions(tradeOptions);
+            this.validateParityDigit(tradeOptions);
 
             return tradeOptions;
         }
@@ -171,6 +175,20 @@ export default Engine =>
             if (results.length === 0 || results.some(result => result.valid)) return;
 
             throw this.buildDigitError(results[0], contract_types, prediction);
+        }
+
+        // Dígito de paridad (selector de Even/Odd): si se informó debe ser un entero 0-9.
+        // Solo decide Even u Odd; jamás se envía como barrera.
+        validateParityDigit(tradeOptions) {
+            const { parity_digit } = tradeOptions;
+            if (!hasParityDigit(parity_digit)) return;
+            const result = validateDigitPrediction(['DIGITMATCH'], parity_digit);
+            if (!result.valid) {
+                throw createError(
+                    'OptionError',
+                    localize('The parity digit must be a whole digit from 0 to 9 (even digits use Even, odd digits use Odd).')
+                );
+            }
         }
 
         // Validación estricta del tipo concreto que se va a comprar. Devuelve un Error o null.

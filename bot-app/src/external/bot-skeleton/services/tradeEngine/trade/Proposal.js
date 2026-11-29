@@ -113,6 +113,9 @@ export default Engine =>
                 if (response.data.msg_type === 'proposal') {
                     const { passthrough, proposal, error } = response.data;
 
+                    // Cotizaciones puntuales de la estrategia de recuperación: no forman parte del flujo de propuestas.
+                    if (passthrough?.recovery_quote) return;
+
                     // Handle proposal errors with localized messages
                     if (error) {
                         const localizedError = new Error(getLocalizedErrorMessage(error.code, error));

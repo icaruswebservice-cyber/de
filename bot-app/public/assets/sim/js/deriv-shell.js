@@ -128,6 +128,7 @@
         '<p class="da-card-status" data-da-status>Desactivado</p>' +
         '<p class="da-card-status">Estadística de Matches, Even y Odd con ticks y cotizaciones reales de Deriv, comparador de pagos y simulador. Es análisis descriptivo: no predice ni garantiza resultados, y no compra contratos.</p>' +
         '<button type="button" class="da-open" data-da-open>Abrir panel</button></div>' +
+      '<div data-rc-mount></div>' +
       '<div class="balance-manager-card"><div class="balance-manager-header"><span class="balance-manager-name">Porcentaje de ganancia</span></div>' +
         '<label class="pp-radio"><input type="radio" name="ppWinMode" id="ppWinDefault"><span>Predeterminado de Deriv — <span id="ppWinDefaultLabel">51.8%</span></span></label>' +
         '<label class="pp-radio"><input type="radio" name="ppWinMode" id="ppWinCustom"><span>Personalizada</span></label>' +
@@ -199,10 +200,18 @@
     if (!document.querySelector('link[href*="digit-analyzer.css"]')) {
       var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'assets/sim/css/digit-analyzer.css' + V; document.head.appendChild(l);
     }
-    if (window.DigitAnalyzerUI || document.querySelector('script[src*="digit-analyzer.js"]')) return;
+    if (!document.querySelector('link[href*="recovery-settings.css"]')) {
+      var l2 = document.createElement('link'); l2.rel = 'stylesheet'; l2.href = 'assets/sim/css/recovery-settings.css' + V; document.head.appendChild(l2);
+    }
+    var needDA = !(window.DigitAnalyzerUI || document.querySelector('script[src*="digit-analyzer.js"]'));
+    var needRC = !(window.RecoveryUI || document.querySelector('script[src*="recovery-settings.js"]'));
+    if (!needDA && !needRC) return;
     var core = document.createElement('script');
     core.src = 'assets/sim/js/digit-core.js' + V;
-    core.onload = function () { var a = document.createElement('script'); a.src = 'assets/sim/js/digit-analyzer.js' + V; document.body.appendChild(a); };
+    core.onload = function () {
+      if (needDA) { var a = document.createElement('script'); a.src = 'assets/sim/js/digit-analyzer.js' + V; document.body.appendChild(a); }
+      if (needRC) { var r = document.createElement('script'); r.src = 'assets/sim/js/recovery-settings.js' + V; document.body.appendChild(r); }
+    };
     document.body.appendChild(core);
   }
 

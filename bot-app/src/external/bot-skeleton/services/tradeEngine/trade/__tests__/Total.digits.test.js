@@ -50,3 +50,16 @@ describe('Total: validación de predicción de dígitos', () => {
         expect(() => makeEngine(['CALL', 'PUT']).validateTradeOptions(opts(undefined))).not.toThrow();
     });
 });
+
+describe('Total: dígito de paridad (Even/Odd)', () => {
+    const withParity = parity_digit => ({ limit_order: {}, parity_digit });
+    it('acepta 0-9 y la ausencia de dígito', () => {
+        const engine = makeEngine(['DIGITEVEN', 'DIGITODD']);
+        for (let d = 0; d <= 9; d++) expect(() => engine.validateTradeOptions(withParity(d))).not.toThrow();
+        expect(() => engine.validateTradeOptions(withParity(undefined))).not.toThrow();
+    });
+    it('rechaza dígitos inválidos', () => {
+        const engine = makeEngine(['DIGITEVEN', 'DIGITODD']);
+        for (const bad of [10, 2.5, 'abc']) expect(() => engine.validateTradeOptions(withParity(bad))).toThrow(/parity digit/i);
+    });
+});

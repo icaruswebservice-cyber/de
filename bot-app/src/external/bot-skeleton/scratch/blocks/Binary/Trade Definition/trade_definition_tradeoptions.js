@@ -9,6 +9,7 @@ import {
     DIGIT_TRADE_TYPE_MODES,
     getDigitFallbackDurations,
     isDigitTradeType,
+    parseDigit,
 } from '../../../../utils/digit-contracts';
 import ApiHelpers from '../../../../services/api/api-helpers';
 import DBotStore from '../../../dbot-store';
@@ -565,6 +566,9 @@ window.Blockly.Blocks.trade_definition_tradeoptions = {
         const has_first_barrier = xmlElement.getAttribute('has_first_barrier') === 'true';
         const has_second_barrier = xmlElement.getAttribute('has_second_barrier') === 'true';
         const has_prediction = xmlElement.getAttribute('has_prediction') === 'true';
+        // Dígito de paridad (Even/Odd). Ausente en bloques antiguos: sin dígito, el contrato lo decide Purchase.
+        const parity_attribute = xmlElement.getAttribute('parity_digit');
+        this.parity_digit = parity_attribute === null || parity_attribute === '' ? null : parseDigit(parity_attribute);
 
         if (has_first_barrier && has_second_barrier) {
             this.createBarrierInputs({ values: [1, -1] }); // These values are overwritten with XML values.
@@ -580,6 +584,9 @@ window.Blockly.Blocks.trade_definition_tradeoptions = {
         container.setAttribute('has_first_barrier', !!this.getInput('BARRIEROFFSET'));
         container.setAttribute('has_second_barrier', !!this.getInput('SECONDBARRIEROFFSET'));
         container.setAttribute('has_prediction', !!this.getInput('PREDICTION'));
+        if (this.parity_digit !== null && this.parity_digit !== undefined) {
+            container.setAttribute('parity_digit', String(this.parity_digit));
+        }
 
         return container;
     },
@@ -681,6 +688,12 @@ window.Blockly.JavaScript.javascriptGenerator.forBlock.trade_definition_tradeopt
 
     let prediction_value, barrier_offset_value, second_barrier_offset_value;
 
+    // Dígito de paridad: solo Even/Odd. El motor lo usa para elegir Even (0,2,4,6,8) u Odd (1,3,5,7,9); nunca es barrera.
+    const parity_digit_value =
+        DIGIT_TRADE_TYPE_MODES[block.selected_trade_type] === 'parity' && parseDigit(block.parity_digit) !== null
+            ? parseDigit(block.parity_digit)
+            : undefined;
+
     if (block.getInput('PREDICTION')) {
         prediction_value =
             window.Blockly.JavaScript.javascriptGenerator.valueToCode(
@@ -720,6 +733,7 @@ window.Blockly.JavaScript.javascriptGenerator.forBlock.trade_definition_tradeopt
             currency           : '${currency}',
             amount             : ${stake_amount},
             prediction         : ${prediction_value || 'undefined'},
+            parity_digit       : ${parity_digit_value === undefined ? 'undefined' : parity_digit_value},
             barrierOffset      : ${barrier_offset_value || 'undefined'},
             secondBarrierOffset: ${second_barrier_offset_value || 'undefined'},
             basis              : '${block.type === 'trade_definition_tradeoptions' ? 'stake' : 'payout'}',

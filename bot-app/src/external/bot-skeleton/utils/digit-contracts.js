@@ -288,3 +288,27 @@ export const verifyDigitSettlement = contract => {
         last_digit: getLastDigitFromQuote(contract.exit_tick_display_value),
     };
 };
+
+/**
+ * Paridad desde un dígito (selector de dígitos de Bot Builder en Even/Odd):
+ * 0, 2, 4, 6, 8 -> DIGITEVEN; 1, 3, 5, 7, 9 -> DIGITODD. Cualquier otro valor -> null.
+ */
+export const getParityContractForDigit = digit => {
+    const parsed = parseDigit(digit);
+    if (parsed === null) return null;
+    return parsed % 2 === 0 ? 'DIGITEVEN' : 'DIGITODD';
+};
+
+/** ¿Se informó un dígito de paridad? (el código generado emite `undefined` cuando no se eligió ninguno). */
+export const hasParityDigit = parity_digit =>
+    !(parity_digit === undefined || parity_digit === null || parity_digit === '' || parity_digit === -1);
+
+/**
+ * Contrato REAL a comprar. Solo Even/Odd se reasignan según el dígito de paridad elegido; el resto de
+ * contratos (Matches, Differs, Over, Under...) no se tocan jamás. Nunca produce barrera: Even/Odd no la llevan.
+ */
+export const resolveParityContractType = (contract_type, parity_digit) => {
+    if (contract_type !== 'DIGITEVEN' && contract_type !== 'DIGITODD') return contract_type;
+    if (!hasParityDigit(parity_digit)) return contract_type;
+    return getParityContractForDigit(parity_digit) ?? contract_type;
+};
