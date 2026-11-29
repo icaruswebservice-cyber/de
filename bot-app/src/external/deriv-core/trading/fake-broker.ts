@@ -37,8 +37,10 @@
  * Chart/Run getting stuck forever), it falls back to a last-known/estimated
  * price instead of hanging the purchase or the settlement indefinitely.
  *
- * Settlement: every contract, of any type, resolves with a fixed 92.3% win /
- * 7.7% loss probability — not based on real market movement. The exit price
+ * Settlement: contratos de DÍGITOS (Matches/Differs/Even/Odd/Over/Under) se liquidan por el último
+ * dígito real del tick de salida y pagan el payout real de la cotización (ver digit-sim-settlement.js).
+ * El resto de contratos: every contract resolves with the configured win
+ * probability — not based on real market movement. The exit price
  * shown on the contract card is still fetched for display purposes, but it
  * has no bearing on the outcome. This fixed win rate is intentional and
  * fine for a dev-only sandbox, but it must never be exposed to end users or
@@ -51,6 +53,8 @@
 import { Subject } from 'rxjs';
 import { api_base } from '@/external/bot-skeleton/services/api/api-base';
 import { CONNECTION_STATUS, connectionStatus$ } from '@/external/bot-skeleton/services/api/observables/connection-status-stream';
+import { isDigitContract } from '@/external/bot-skeleton/utils/digit-contracts';
+import { formatExitQuote, hasRealDigitPayout, settleDigitContract } from './digit-sim-settlement';
 import { applyMockBalanceDelta, getActiveMockAccount, isMockLoginAvailable } from '@/external/deriv-core/auth/mock-login';
 
 let patchedApiRef: any = null;
@@ -65,6 +69,26 @@ const openContracts = new Map<string, any>();
 // para alimentar al motor de estrategias, que siguen usando el stream real
 // de Deriv sin modificar.
 const lastKnownRealSpot = new Map<string, number>();
+// Precisión (pip_size) real de cada símbolo, necesaria para obtener el ÚLTIMO DÍGITO correcto (1.50 vs 1.5).
+const lastKnownPipSize = new Map<string, number>();
+
+// Guarda una cotización real (respuesta directa o stream) junto con los datos del pedido que la originó,
+// para que una compra posterior por id conozca tipo de contrato, barrera, símbolo y pago REALES.
+function cacheProposal(message: any): void {
+    const proposal = message?.proposal;
+    if (!proposal?.id) return;
+    const echo = message.echo_req || {};
+    proposalCache.set(proposal.id, {
+        ...proposal,
+        contract_type: proposal.contract_type ?? echo.contract_type,
+        underlying: proposal.underlying ?? echo.underlying_symbol ?? echo.symbol,
+        barrier: proposal.barrier ?? echo.barrier,
+        duration: proposal.duration ?? echo.duration,
+        duration_unit: proposal.duration_unit ?? echo.duration_unit,
+        currency: proposal.currency ?? echo.currency,
+        multiplier: proposal.multiplier ?? echo.multiplier,
+    });
+}
 
 // Re-patch the instant the WebSocket actually opens (fresh connection or
 // reconnect), instead of only relying on the slower interval watcher below.
@@ -236,6 +260,8 @@ async function fetchRealSpot(symbol: string): Promise<number | undefined> {
         if (Array.isArray(prices) && prices.length) {
             const spot = Number(prices[prices.length - 1]);
             lastKnownRealSpot.set(symbol, spot);
+            const pip = Number(res?.pip_size);
+            if (Number.isInteger(pip) && pip >= 0 && pip <= 10) lastKnownPipSize.set(symbol, pip);
             return spot;
         }
     } catch {
@@ -291,7 +317,12 @@ async function settleContract(contract_id: string): Promise<void> {
     // plausible market number — but the win/loss outcome itself now always
     // follows the fixed 92.3% win rate below, regardless of contract type.
     const exit = await fetchRealSpot(c.underlying);
-    const won = rollWin();
+    // Contratos de dígitos: el resultado sale de la regla real (último dígito del tick de salida vs. barrera/paridad),
+    // no del porcentaje global. Matches gana ≈10 %. El resto de contratos conserva su lógica anterior.
+    const pip_size = lastKnownPipSize.get(c.underlying);
+    const digit_result = settleDigitContract({ contract_type: c.contract_type, barrier: c.barrier, exit_quote: exit, pip_size });
+    const won = digit_result ? digit_result.won : rollWin();
+    const exit_display = formatExitQuote(exit, pip_size);
 
     const sell_price = won ? c.payout : 0;
 
@@ -302,7 +333,7 @@ async function settleContract(contract_id: string): Promise<void> {
         is_completed: true,
         exit_tick: exit ?? c.entry_tick,
         exit_spot: exit ?? c.entry_tick,
-        exit_tick_display_value: exit !== undefined ? String(exit) : c.entry_tick_display_value,
+        exit_tick_display_value: exit_display !== undefined ? exit_display : c.entry_tick_display_value,
         exit_tick_time: Math.floor(Date.now() / 1000),
         current_spot: exit ?? c.entry_tick,
         sell_price,
@@ -367,6 +398,17 @@ async function handleBuy(data: any): Promise<any> {
     const price = Number(data.price ?? cachedProposal?.ask_price ?? params?.amount) || 0;
     // If we couldn't get a real payout quote, fall back to a rough
     // typical-for-Deriv multiplier rather than blocking the purchase.
+    const is_digit = isDigitContract(params?.contract_type);
+    // Contratos de dígitos: el pago SOLO puede venir de la cotización real de Deriv (p. ej. Matches ≈7.33×).
+    // Nunca se inventa un pago de 1.85× (eso es el pago de otros contratos): sin cotización real no se compra.
+    if (is_digit && !hasRealDigitPayout(price, cachedProposal?.payout)) {
+        return Promise.reject({
+            error: {
+                code: 'ProposalUnavailable',
+                message: 'Deriv no devolvió una cotización válida para este contrato de dígitos, así que no se compró. Inténtalo de nuevo.',
+            },
+        });
+    }
     const payout = Number(cachedProposal?.payout) || price * 1.85;
 
     if (price > acc.balance) {
@@ -476,7 +518,13 @@ async function handleSell(data: any): Promise<any> {
         const profit = c.buy_price * multiplier * directional_move;
         sell_price = Math.max(0, Math.round((c.buy_price + profit) * 100) / 100);
     } else {
-        const won = rollWin();
+        const digit_result = settleDigitContract({
+            contract_type: c.contract_type,
+            barrier: c.barrier,
+            exit_quote: exit,
+            pip_size: lastKnownPipSize.get(c.underlying),
+        });
+        const won = digit_result ? digit_result.won : rollWin();
         sell_price = won ? Math.round(c.payout * 100) / 100 : 0;
     }
 
@@ -565,7 +613,7 @@ export function installFakeBroker(): void {
     // numbers to settle against.
     originalOnMessage().subscribe(({ data }: { data: any }) => {
         if (data?.msg_type === 'proposal' && data?.proposal?.id) {
-            proposalCache.set(data.proposal.id, data.proposal);
+            cacheProposal(data);
         }
     });
 
@@ -667,7 +715,11 @@ export function installFakeBroker(): void {
         // active_symbols, trading_times, ...) is public market data — try
         // the real API first (con timeout, ver realSendWithTimeout), sin
         // respaldo sintético porque no son la ruta que bloquea el Run.
-        return realSendWithTimeout(data);
+        const response = await realSendWithTimeout(data);
+        // Una cotización pedida con send() directo (p. ej. la estrategia de recuperación) también debe poder
+        // comprarse después por id con sus datos reales.
+        if (data?.proposal === 1 && response?.proposal?.id) cacheProposal({ ...response, echo_req: response.echo_req ?? data });
+        return response;
     };
 
     console.info('[fake-broker] Installed — buy/sell/balance now run against local fake money, real market data.');
