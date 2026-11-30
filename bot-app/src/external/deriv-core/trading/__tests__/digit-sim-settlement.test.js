@@ -1,4 +1,4 @@
-import { formatExitQuote, hasRealDigitPayout, settleDigitContract } from '../digit-sim-settlement';
+import { formatExitQuote, getIndicesPayout, hasRealDigitPayout, settleDigitContract } from '../digit-sim-settlement';
 
 describe('liquidación simulada de dígitos', () => {
     it('Matches gana solo si el último dígito real coincide (respeta ceros finales)', () => {
@@ -58,5 +58,14 @@ describe('liquidación simulada de dígitos', () => {
         const payout = 7.33;
         expect(Math.round((payout - 1) * 100) / 100).toBe(6.33);
         for (const stake of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) expect(Math.round(stake * payout * 100) / 100).toBe(Math.round(stake * 7.33 * 100) / 100);
+    });
+    it('índices: tabla predeterminada (inversión → ganancia neta → total)', () => {
+        const rows = [[0.35, 0.31, 0.66], [1, 0.88, 1.88], [5, 4.43, 9.43], [10, 8.86, 18.86]];
+        for (const [stake, net, total] of rows) {
+            expect(getIndicesPayout(stake)).toBe(total);
+            expect(Math.round((getIndicesPayout(stake) - stake) * 100) / 100).toBe(net);
+        }
+        expect(getIndicesPayout(0)).toBe(0);
+        expect(getIndicesPayout('x')).toBe(0);
     });
 });

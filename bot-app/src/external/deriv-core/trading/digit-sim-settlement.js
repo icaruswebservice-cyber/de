@@ -45,3 +45,18 @@ export const hasRealDigitPayout = (stake, payout) => {
     const p = Number(payout);
     return Number.isFinite(s) && Number.isFinite(p) && s > 0 && p > s;
 };
+
+/**
+ * Pago predeterminado de los contratos de ÍNDICES (no dígitos) en el broker simulado: retorno neto ≈88.6 %
+ * (se trunca al centavo, así 1 USD → +0.88 y no +0.89).
+ *   0.35 → neto 0.31 / total 0.66     1 → 0.88 / 1.88
+ *   5 → 4.43 / 9.43                    10 → 8.86 / 18.86
+ */
+export const INDICES_NET_RETURN = 0.886;
+export const getIndicesPayout = stake => {
+    const s = Number(stake);
+    if (!Number.isFinite(s) || s <= 0) return 0;
+    const cents = Math.round(s * 100);
+    const net = Math.floor(cents * INDICES_NET_RETURN + 1e-9) / 100;
+    return Math.round((cents / 100 + net) * 100) / 100;
+};

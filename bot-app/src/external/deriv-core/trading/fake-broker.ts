@@ -54,7 +54,7 @@ import { Subject } from 'rxjs';
 import { api_base } from '@/external/bot-skeleton/services/api/api-base';
 import { CONNECTION_STATUS, connectionStatus$ } from '@/external/bot-skeleton/services/api/observables/connection-status-stream';
 import { isDigitContract } from '@/external/bot-skeleton/utils/digit-contracts';
-import { formatExitQuote, hasRealDigitPayout, settleDigitContract } from './digit-sim-settlement';
+import { formatExitQuote, getIndicesPayout, hasRealDigitPayout, settleDigitContract } from './digit-sim-settlement';
 import { applyMockBalanceDelta, getActiveMockAccount, isMockLoginAvailable } from '@/external/deriv-core/auth/mock-login';
 
 let patchedApiRef: any = null;
@@ -408,7 +408,14 @@ async function handleBuy(data: any): Promise<any> {
             },
         });
     }
-    const payout = Number(cachedProposal?.payout) || price * 1.85;
+    // Índices (no dígitos, no multiplicadores): pago predeterminado con retorno neto ≈88.6 % (ver getIndicesPayout).
+    // Dígitos: el payout real de la cotización de Deriv.
+    const is_multiplier_contract = params?.contract_type === 'MULTUP' || params?.contract_type === 'MULTDOWN';
+    const payout = is_digit
+        ? Number(cachedProposal?.payout)
+        : is_multiplier_contract
+          ? Number(cachedProposal?.payout) || price * 1.85
+          : getIndicesPayout(price);
 
     if (price > acc.balance) {
         return Promise.reject({

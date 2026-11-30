@@ -106,4 +106,17 @@ describe('fake-broker: dígitos', () => {
         await jest.advanceTimersByTimeAsync(3000);
         expect(Math.round((mockAccount.balance - before) * 100) / 100).toBe(6.33); // dígito 1 = barrera 1
     });
+    it('índices (CALL): usa el pago predeterminado 88.6 % aunque la cotización diga otra cosa', async () => {
+        for (const [amount, net] of [[0.35, 0.31], [1, 0.88], [5, 4.43], [10, 8.86]]) {
+            realSendImpl.mockReset();
+            realSendImpl.mockImplementation(async req => {
+                if (req.proposal) return quote(req, 1.95);
+                if (req.ticks_history) return { pip_size: 2, history: { prices: [100.2], times: [1] } };
+                return {};
+            });
+            const api = require('@/external/bot-skeleton/services/api/api-base').api_base.api;
+            const res = await api.send({ buy: '1', price: amount, parameters: { amount, basis: 'stake', contract_type: 'CALL', currency: 'USD', duration: 1, duration_unit: 't', underlying_symbol: 'R_100' } });
+            expect(Math.round((res.buy.payout - amount) * 100) / 100).toBe(net);
+        }
+    });
 });
