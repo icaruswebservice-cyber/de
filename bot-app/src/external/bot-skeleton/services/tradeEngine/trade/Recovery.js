@@ -49,6 +49,11 @@ export default Engine =>
 
         /** ¿Esta compra debe gestionarla la estrategia? Solo Matches/Even/Odd con base "stake". */
         isRecoveryActive(contract_type) {
+            if (contract_type === 'DIGITMATCH' && this.getRecoverySettings().enabled && !this.has_notified_matches_fixed) {
+                // Diagnóstico visible en el Journal: confirma que esta versión mantiene el stake fijo en Matches.
+                this.has_notified_matches_fixed = true;
+                notify('info', localize('Matches always trades the fixed stake you chose (recovery does not apply to Matches).'));
+            }
             if (!this.tradeOptions || !RECOVERY_CONTRACT_TYPES.includes(contract_type)) return false;
             if (!this.getRecoverySettings().enabled) return false;
             if (this.tradeOptions.basis && this.tradeOptions.basis !== 'stake') {

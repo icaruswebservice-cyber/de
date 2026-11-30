@@ -187,4 +187,17 @@ describe('Recovery mixin', () => {
         expect(loadRecoveryState('CR123').consecutive_losses).toBe(0);
         expect(loadRecoveryState('OTHER').consecutive_losses).toBe(2);
     });
+
+describe('Matches: stake fijo', () => {
+    it('aunque la recuperación esté activa y haya 20 pérdidas, Matches no se gestiona y avisa en el Journal', async () => {
+        const { notify } = require('../../utils/broadcast');
+        settings();
+        stateWithLosses(20);
+        const e = make();
+        expect(e.isRecoveryActive('DIGITMATCH')).toBe(false);
+        e.isRecoveryActive('DIGITMATCH');
+        expect(notify).toHaveBeenCalledTimes(1);
+        expect(notify).toHaveBeenCalledWith('info', expect.stringContaining('Matches always trades the fixed stake'));
+        expect(api_base.api.send).not.toHaveBeenCalled();
+    });
 });
