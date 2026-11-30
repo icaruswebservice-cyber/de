@@ -55,18 +55,18 @@ beforeEach(() => {
 describe('Recovery mixin', () => {
     it('solo gestiona Matches/Even/Odd y solo con ajustes activos y base stake', () => {
         const e = make();
-        expect(e.isRecoveryActive('DIGITMATCH')).toBe(false); // desactivado
+        expect(e.isRecoveryActive('DIGITEVEN')).toBe(false); // desactivado
         settings();
-        for (const t of ['DIGITMATCH', 'DIGITEVEN', 'DIGITODD']) expect(e.isRecoveryActive(t)).toBe(true);
-        for (const t of ['DIGITDIFF', 'DIGITOVER', 'DIGITUNDER', 'CALL']) expect(e.isRecoveryActive(t)).toBe(false);
-        expect(make(1, 100, { basis: 'payout' }).isRecoveryActive('DIGITMATCH')).toBe(false);
+        for (const t of ['DIGITEVEN', 'DIGITODD']) expect(e.isRecoveryActive(t)).toBe(true);
+        for (const t of ['DIGITMATCH', 'DIGITDIFF', 'DIGITOVER', 'DIGITUNDER', 'CALL']) expect(e.isRecoveryActive(t)).toBe(false);
+        expect(make(1, 100, { basis: 'payout' }).isRecoveryActive('DIGITEVEN')).toBe(false);
     });
 
     it('con pocas pérdidas compra con el stake base (sin cotizar)', async () => {
         settings();
         stateWithLosses(3);
         const e = make();
-        expect(await e.prepareRecoveryPurchase('DIGITMATCH')).toBeNull();
+        expect(await e.prepareRecoveryPurchase('DIGITEVEN')).toBeNull();
         expect(api_base.api.send).not.toHaveBeenCalled();
         expect(e.recovery_pending).toMatchObject({ stake: 1, mode: 'base' });
     });
@@ -76,14 +76,14 @@ describe('Recovery mixin', () => {
         stateWithLosses(7);
         mockQuotes(7.33);
         const e = make();
-        const plan = await e.prepareRecoveryPurchase('DIGITMATCH');
+        const plan = await e.prepareRecoveryPurchase('DIGITEVEN');
         expect(plan.askPrice).toBe(1.13);
         expect(plan.id).toBe(`id-${plan.askPrice}`);
         expect(plan.plan.net_if_win - 0).toBeGreaterThanOrEqual(7.1 - 0.01);
         // la solicitud lleva barrera como texto solo para Matches
         const req = api_base.api.send.mock.calls[0][0];
-        expect(req.contract_type).toBe('DIGITMATCH');
-        expect(req.barrier).toBe('4');
+        expect(req.contract_type).toBe('DIGITEVEN');
+        expect(req.barrier).toBeUndefined();
         expect(req.passthrough.recovery_quote).toBe(true);
     });
 
@@ -92,10 +92,10 @@ describe('Recovery mixin', () => {
         stateWithLosses(7);
         const e1 = make();
         mockQuotes(9.5);
-        const p1 = await e1.prepareRecoveryPurchase('DIGITMATCH');
+        const p1 = await e1.prepareRecoveryPurchase('DIGITEVEN');
         const e2 = make();
         mockQuotes(5);
-        const p2 = await e2.prepareRecoveryPurchase('DIGITMATCH');
+        const p2 = await e2.prepareRecoveryPurchase('DIGITEVEN');
         expect(p2.askPrice).toBeGreaterThan(p1.askPrice);
     });
 
@@ -105,7 +105,7 @@ describe('Recovery mixin', () => {
         mockQuotes(1.95);
         for (const t of ['DIGITEVEN', 'DIGITODD']) {
             api_base.api.send.mockClear();
-            await make().prepareRecoveryPurchase(t);
+            await make(1, 1000, { prediction: undefined }).prepareRecoveryPurchase(t);
             const req = api_base.api.send.mock.calls[0][0];
             expect(req.contract_type).toBe(t);
             expect(req.barrier).toBeUndefined();
@@ -123,50 +123,50 @@ describe('Recovery mixin', () => {
         settings({ max_accumulated_loss: 7 });
         stateWithLosses(7);
         mockQuotes(8);
-        await expect(make().prepareRecoveryPurchase('DIGITMATCH')).rejects.toMatchObject({ code: 'CustomLimitsReached', recovery_reason: { code: 'max_accumulated_loss' } });
+        await expect(make().prepareRecoveryPurchase('DIGITEVEN')).rejects.toMatchObject({ code: 'CustomLimitsReached', recovery_reason: { code: 'max_accumulated_loss' } });
         settings({ max_consecutive_losses: 7 });
-        await expect(make().prepareRecoveryPurchase('DIGITMATCH')).rejects.toMatchObject({ recovery_reason: { code: 'max_consecutive_losses' } });
+        await expect(make().prepareRecoveryPurchase('DIGITEVEN')).rejects.toMatchObject({ recovery_reason: { code: 'max_consecutive_losses' } });
     });
 
     it('saldo insuficiente de la cuenta conectada detiene el bot', async () => {
         settings();
         stateWithLosses(7);
         mockQuotes(8);
-        await expect(make(1, 0.5).prepareRecoveryPurchase('DIGITMATCH')).rejects.toMatchObject({ recovery_reason: { code: 'insufficient_balance' } });
-        await expect(make(1, 0).prepareRecoveryPurchase('DIGITMATCH')).rejects.toMatchObject({ recovery_reason: { code: 'balance_unavailable' } });
-        await expect(make(1, 1.0).prepareRecoveryPurchase('DIGITMATCH')).rejects.toMatchObject({ recovery_reason: { code: 'insufficient_balance' } });
+        await expect(make(1, 0.5).prepareRecoveryPurchase('DIGITEVEN')).rejects.toMatchObject({ recovery_reason: { code: 'insufficient_balance' } });
+        await expect(make(1, 0).prepareRecoveryPurchase('DIGITEVEN')).rejects.toMatchObject({ recovery_reason: { code: 'balance_unavailable' } });
+        await expect(make(1, 1.0).prepareRecoveryPurchase('DIGITEVEN')).rejects.toMatchObject({ recovery_reason: { code: 'insufficient_balance' } });
         const nan = make();
         nan.getBalance = () => undefined;
-        await expect(nan.prepareRecoveryPurchase('DIGITMATCH')).rejects.toMatchObject({ recovery_reason: { code: 'balance_unavailable' } });
+        await expect(nan.prepareRecoveryPurchase('DIGITEVEN')).rejects.toMatchObject({ recovery_reason: { code: 'balance_unavailable' } });
     });
 
     it('sin cotización válida o con payout inalcanzable no opera', async () => {
         settings();
         stateWithLosses(7);
         api_base.api.send.mockResolvedValue({});
-        await expect(make().prepareRecoveryPurchase('DIGITMATCH')).rejects.toMatchObject({ recovery_reason: { code: 'no_quote' } });
+        await expect(make().prepareRecoveryPurchase('DIGITEVEN')).rejects.toMatchObject({ recovery_reason: { code: 'no_quote' } });
         api_base.api.send.mockImplementation(async req => ({ proposal: { id: 'x', ask_price: Number(req.amount), payout: Number(req.amount) } }));
-        await expect(make().prepareRecoveryPurchase('DIGITMATCH')).rejects.toMatchObject({ recovery_reason: { code: 'payout_too_low' } });
+        await expect(make().prepareRecoveryPurchase('DIGITEVEN')).rejects.toMatchObject({ recovery_reason: { code: 'payout_too_low' } });
     });
 
     it('un error de conexión al cotizar se propaga (no se compra a ciegas)', async () => {
         settings();
         stateWithLosses(7);
         api_base.api.send.mockRejectedValue(new Error('ConnectionLost'));
-        await expect(make().prepareRecoveryPurchase('DIGITMATCH')).rejects.toThrow('ConnectionLost');
+        await expect(make().prepareRecoveryPurchase('DIGITEVEN')).rejects.toThrow('ConnectionLost');
         expect(make().recovery_pending).toBeUndefined();
     });
 
     it('registra resultados: pérdidas acumulan y victoria que cumple objetivo reinicia (persistido)', () => {
         settings({ loss_target: 2 });
         const e = make();
-        e.recovery_pending = { contract_type: 'DIGITMATCH', stake: 1, mode: 'base', account_id: 'CR123' };
-        e.recordRecoveryResult({ contract_type: 'DIGITMATCH', buy_price: 1, sell_price: 0 });
-        e.recovery_pending = { contract_type: 'DIGITMATCH', stake: 1, mode: 'base', account_id: 'CR123' };
-        e.recordRecoveryResult({ contract_type: 'DIGITMATCH', buy_price: 1, sell_price: 0 });
+        e.recovery_pending = { contract_type: 'DIGITEVEN', stake: 1, mode: 'base', account_id: 'CR123' };
+        e.recordRecoveryResult({ contract_type: 'DIGITEVEN', buy_price: 1, sell_price: 0 });
+        e.recovery_pending = { contract_type: 'DIGITEVEN', stake: 1, mode: 'base', account_id: 'CR123' };
+        e.recordRecoveryResult({ contract_type: 'DIGITEVEN', buy_price: 1, sell_price: 0 });
         expect(loadRecoveryState('CR123')).toMatchObject({ consecutive_losses: 2, accumulated_loss: 2, mode: 'recovering' });
-        e.recovery_pending = { contract_type: 'DIGITMATCH', stake: 1.3, mode: 'recover', account_id: 'CR123' };
-        const ev = e.recordRecoveryResult({ contract_type: 'DIGITMATCH', buy_price: 1.3, sell_price: 12 });
+        e.recovery_pending = { contract_type: 'DIGITEVEN', stake: 1.3, mode: 'recover', account_id: 'CR123' };
+        const ev = e.recordRecoveryResult({ contract_type: 'DIGITEVEN', buy_price: 1.3, sell_price: 12 });
         expect(ev.type).toBe('win_cycle_complete');
         expect(loadRecoveryState('CR123')).toMatchObject({ consecutive_losses: 0, accumulated_loss: 0, mode: 'waiting', cycles_completed: 1 });
     });
@@ -174,9 +174,9 @@ describe('Recovery mixin', () => {
     it('ignora resultados de contratos no comprados bajo la estrategia', () => {
         settings();
         const e = make();
-        expect(e.recordRecoveryResult({ contract_type: 'DIGITMATCH', buy_price: 1, sell_price: 0 })).toBeNull();
-        e.recovery_pending = { contract_type: 'DIGITMATCH', stake: 1, mode: 'base', account_id: 'CR123' };
         expect(e.recordRecoveryResult({ contract_type: 'DIGITEVEN', buy_price: 1, sell_price: 0 })).toBeNull();
+        e.recovery_pending = { contract_type: 'DIGITEVEN', stake: 1, mode: 'base', account_id: 'CR123' };
+        expect(e.recordRecoveryResult({ contract_type: 'DIGITODD', buy_price: 1, sell_price: 0 })).toBeNull();
         expect(loadRecoveryState('CR123').consecutive_losses).toBe(0);
     });
 

@@ -27,7 +27,8 @@ export const RECOVERY_STATE_KEY = 'tradelab-recovery-state';
 export const RECOVERY_STATE_VERSION = 1;
 
 /** Contratos compatibles con la estrategia. Differs/Over/Under no se gestionan aquí. */
-export const RECOVERY_CONTRACT_TYPES = ['DIGITMATCH', 'DIGITEVEN', 'DIGITODD'];
+// Matches NO se gestiona: siempre opera el stake elegido en Bot Builder (decisión del usuario).
+export const RECOVERY_CONTRACT_TYPES = ['DIGITEVEN', 'DIGITODD'];
 
 export const LOSS_TARGET_PRESETS = [5, 6, 7, 8];
 export const LOSS_TARGET_MIN = 1;

@@ -1,6 +1,6 @@
 /* ================================================================
  * recovery-settings.js — Opciones de Home para la estrategia de recuperación
- * (Matches / Even / Odd): "Aumentar probabilidad de ganancia", "Porcentaje de
+ * (Even / Odd; Matches siempre usa su stake fijo): "Aumentar probabilidad de ganancia", "Porcentaje de
  * ganancia objetivo" y "Límites de recuperación".
  *
  * Escribe en localStorage ('tradelab-recovery-settings') con la MISMA lógica que
@@ -32,7 +32,7 @@
       '<div class="balance-manager-header"><span class="balance-manager-name">Aumentar probabilidad de ganancia</span>' +
         '<label class="da-switch" title="Activar la recuperación"><input type="checkbox" data-rc-enabled aria-label="Activar recuperación"><span></span></label></div>' +
       '<p class="da-card-status" data-rc-status></p>' +
-      '<p class="da-card-status">Tras N pérdidas consecutivas con el stake base, el bot calcula el siguiente stake con las pérdidas acumuladas, el pago real de la cotización de Deriv y tu objetivo de ganancia. Es gestión del stake: <strong>no cambia la probabilidad real</strong> de Matches, Even u Odd y puede acumular pérdidas. Aplica solo a Matches, Even y Odd.</p>' +
+      '<p class="da-card-status">Tras N pérdidas consecutivas con el stake base, el bot calcula el siguiente stake con las pérdidas acumuladas, el pago real de la cotización de Deriv y tu objetivo de ganancia. Es gestión del stake: <strong>no cambia la probabilidad real</strong> de Even u Odd y puede acumular pérdidas. Aplica solo a Even y Odd; Matches siempre opera el stake elegido.</p>' +
       '<div class="rc-label">Pérdidas consecutivas antes de recuperar</div>' +
       '<div class="rc-chips">' + presets + '</div>' +
       '<label class="rc-field">Personalizado (1–' + DC.LOSS_TARGET_MAX + ')<input type="number" inputmode="numeric" min="1" max="' + DC.LOSS_TARGET_MAX + '" step="1" data-rc-loss-target></label>' +

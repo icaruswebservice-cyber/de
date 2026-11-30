@@ -82,16 +82,16 @@ describe('Purchase con recuperación', () => {
 
     it('desactivada: flujo estándar sin cotizaciones extra', async () => {
         const e = make({});
-        await e.purchase('DIGITMATCH');
+        await e.purchase('DIGITEVEN');
         expect(api_base.api.send).toHaveBeenCalledTimes(1);
-        expect(tradeOptionToBuy).toHaveBeenCalledWith('DIGITMATCH', expect.anything());
+        expect(tradeOptionToBuy).toHaveBeenCalledWith('DIGITEVEN', expect.anything());
     });
 
     it('activa con pocas pérdidas: compra la propuesta normal y registra el pendiente', async () => {
         cfg();
         losses(2);
         const e = make({ prediction: 4 });
-        await e.purchase('DIGITMATCH');
+        await e.purchase('DIGITEVEN');
         expect(api_base.api.send).toHaveBeenCalledTimes(1);
         expect(e.recovery_pending).toMatchObject({ mode: 'base', stake: 1 });
     });
@@ -104,7 +104,7 @@ describe('Purchase con recuperación', () => {
             return buyOk;
         });
         const e = make({ prediction: 4 });
-        await e.purchase('DIGITMATCH');
+        await e.purchase('DIGITEVEN');
         const buy = api_base.api.send.mock.calls.map(c => c[0]).find(r => r.buy);
         expect(buy).toEqual({ buy: 'q-1.13', price: 1.13 });
         expect(tradeOptionToBuy).not.toHaveBeenCalled();
@@ -116,8 +116,19 @@ describe('Purchase con recuperación', () => {
         losses(7);
         api_base.api.send.mockImplementation(async req => ({ proposal: { id: 'q', ask_price: Number(req.amount), payout: Math.round(Number(req.amount) * 7.33 * 100) / 100 } }));
         const e = make({ prediction: 4 });
-        await expect(e.purchase('DIGITMATCH')).rejects.toMatchObject({ code: 'CustomLimitsReached' });
+        await expect(e.purchase('DIGITEVEN')).rejects.toMatchObject({ code: 'CustomLimitsReached' });
         expect(api_base.api.send.mock.calls.some(c => c[0].buy)).toBe(false);
+    });
+
+    it('Matches NUNCA pasa por la estrategia: siempre el stake elegido aunque haya 7 pérdidas', async () => {
+        cfg();
+        losses(7);
+        const e = make({ prediction: 4, amount: 1 });
+        await e.purchase('DIGITMATCH');
+        expect(api_base.api.send).toHaveBeenCalledTimes(1); // solo la compra, sin cotizaciones de recuperación
+        expect(tradeOptionToBuy).toHaveBeenCalledWith('DIGITMATCH', expect.objectContaining({ amount: 1 }));
+        expect(api_base.api.send.mock.calls[0][0].price).toBe(1);
+        expect(e.recovery_pending).toBeUndefined();
     });
 
     it('Differs/Over/Under no pasan por la estrategia', async () => {
