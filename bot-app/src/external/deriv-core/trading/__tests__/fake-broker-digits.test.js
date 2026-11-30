@@ -85,4 +85,25 @@ describe('fake-broker: dígitos', () => {
         await expect(api.send({ buy: '1', price: 1, parameters: { amount: 1, basis: 'stake', contract_type: 'DIGITMATCH', currency: 'USD', duration: 1, duration_unit: 't', underlying_symbol: 'R_100', barrier: '4' } })).rejects.toMatchObject({ error: { code: 'ProposalUnavailable' } });
         expect(mockAccount.balance).toBe(before);
     });
+    it('compra directa (como el bot): pide la cotización con underlying_symbol y barrera, y paga el payout real', async () => {
+        realSendImpl.mockReset();
+        realSendImpl.mockImplementation(async req => {
+            if (req.proposal) {
+                if (req.symbol) return Promise.reject({ error: { message: 'underlying_symbol required' } });
+                return quote(req);
+            }
+            if (req.ticks_history) return { pip_size: 2, history: { prices: [100.21], times: [1] } };
+            return {};
+        });
+        const api = require('@/external/bot-skeleton/services/api/api-base').api_base.api;
+        const before = mockAccount.balance;
+        const res = await api.send({ buy: '1', price: 1, parameters: { amount: 1, basis: 'stake', contract_type: 'DIGITMATCH', currency: 'USD', duration: 1, duration_unit: 't', underlying_symbol: 'R_100', barrier: '1' } });
+        const sent = realSendImpl.mock.calls.map(c => c[0]).find(r => r.proposal);
+        expect(sent.underlying_symbol).toBe('R_100');
+        expect(sent.barrier).toBe('1');
+        expect(sent.symbol).toBeUndefined();
+        expect(res.buy.payout).toBe(7.33);
+        await jest.advanceTimersByTimeAsync(3000);
+        expect(Math.round((mockAccount.balance - before) * 100) / 100).toBe(6.33); // dígito 1 = barrera 1
+    });
 });

@@ -357,6 +357,7 @@ async function handleBuy(data: any): Promise<any> {
 
     let params: any;
     let cachedProposal: any;
+    let quote_error = '';
 
     if (data.buy === '1' && data.parameters) {
         // Direct buy (no prior proposal subscription) — grab one real, live
@@ -366,21 +367,19 @@ async function handleBuy(data: any): Promise<any> {
         // tiempo — ver REAL_DATA_TIMEOUT_MS arriba.
         params = data.parameters;
         try {
-            cachedProposal = (
-                await realSendWithTimeout({
-                    proposal: 1,
-                    amount: params.amount,
-                    basis: params.basis,
-                    contract_type: params.contract_type,
-                    currency: params.currency,
-                    duration: params.duration,
-                    duration_unit: params.duration_unit,
-                    symbol: params.underlying_symbol,
-                    barrier: params.barrier,
-                })
-            )?.proposal;
-        } catch {
+            // La API usa `underlying_symbol` (igual que las propuestas del motor del bot); con `symbol` la
+            // cotización era rechazada y el simulador caía en un pago inventado. Se reenvían los mismos
+            // parámetros de la compra (incluida la barrera de dígitos) sin campos undefined.
+            const proposal_request: Record<string, unknown> = { proposal: 1 };
+            Object.entries(params).forEach(([key, value]) => {
+                if (value !== undefined && value !== null) proposal_request[key] = value;
+            });
+            const quote_response = await realSendWithTimeout(proposal_request);
+            cachedProposal = quote_response?.proposal;
+            if (quote_response?.proposal?.id) cacheProposal({ ...quote_response, echo_req: quote_response.echo_req ?? proposal_request });
+        } catch (e: any) {
             cachedProposal = null;
+            quote_error = e?.error?.message || e?.message || '';
         }
     } else {
         cachedProposal = proposalCache.get(data.buy);
@@ -405,7 +404,7 @@ async function handleBuy(data: any): Promise<any> {
         return Promise.reject({
             error: {
                 code: 'ProposalUnavailable',
-                message: 'Deriv no devolvió una cotización válida para este contrato de dígitos, así que no se compró. Inténtalo de nuevo.',
+                message: 'Deriv no devolvió una cotización válida para este contrato de dígitos, así que no se compró. Inténtalo de nuevo.' + (quote_error ? ` (${quote_error})` : ''),
             },
         });
     }
