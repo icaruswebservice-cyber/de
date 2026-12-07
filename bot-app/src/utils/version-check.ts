@@ -1,6 +1,8 @@
 import Cookies from 'js-cookie';
 import { BOT_VERSION_CONFIG } from '@/constants/bot-version';
 
+const WINDOW_SETTINGS_KEY = 'tradelab-window-settings';
+
 /**
  * Clears all localStorage data except for the bot_version
  */
@@ -8,6 +10,8 @@ const clearLocalStorage = (): void => {
     try {
         // Get the current bot_version before clearing
         const currentBotVersion = localStorage.getItem(BOT_VERSION_CONFIG.STORAGE_KEY);
+        // La personalización de ventanas es una preferencia visual: se conserva al actualizar.
+        const windowSettings = localStorage.getItem(WINDOW_SETTINGS_KEY);
 
         // Clear all localStorage
         localStorage.clear();
@@ -15,6 +19,9 @@ const clearLocalStorage = (): void => {
         // Restore the bot_version if it existed
         if (currentBotVersion) {
             localStorage.setItem(BOT_VERSION_CONFIG.STORAGE_KEY, currentBotVersion);
+        }
+        if (windowSettings) {
+            localStorage.setItem(WINDOW_SETTINGS_KEY, windowSettings);
         }
     } catch (error) {
         console.error('Error clearing localStorage:', error);

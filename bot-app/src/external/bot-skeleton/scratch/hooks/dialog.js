@@ -46,7 +46,12 @@ Blockly.dialog.setConfirm((message, callback) => {
 // ------------------------------------------------------------------
 // Edición de campos (números y textos de los bloques)
 // ------------------------------------------------------------------
-const { FieldInput, FieldNumber } = Blockly;
+const { FieldNumber, FieldTextInput } = Blockly;
+// FieldInput es la clase base de FieldTextInput y FieldNumber; en Blockly 10 no
+// siempre se exporta en el objeto global, así que se obtiene desde el prototipo.
+const FieldInput =
+    Blockly.FieldInput ||
+    (FieldTextInput ? { prototype: Object.getPrototypeOf(FieldTextInput.prototype) } : null);
 
 /** Tipo de dato del campo para elegir teclado y validación. */
 const getFieldInputType = field => {
