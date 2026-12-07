@@ -129,6 +129,7 @@
         '<p class="da-card-status">Estadística de Matches, Even y Odd con ticks y cotizaciones reales de Deriv, comparador de pagos y simulador. Es análisis descriptivo: no predice ni garantiza resultados, y no compra contratos.</p>' +
         '<button type="button" class="da-open" data-da-open>Abrir panel</button></div>' +
       '<div data-rc-mount></div>' +
+      '<div data-wc-mount></div>' +
       '<div class="balance-manager-card"><div class="balance-manager-header"><span class="balance-manager-name">Porcentaje de ganancia</span></div>' +
         '<label class="pp-radio"><input type="radio" name="ppWinMode" id="ppWinDefault"><span>Predeterminado de Deriv — <span id="ppWinDefaultLabel">51.8%</span></span></label>' +
         '<label class="pp-radio"><input type="radio" name="ppWinMode" id="ppWinCustom"><span>Personalizada</span></label>' +
@@ -215,6 +216,20 @@
     document.body.appendChild(core);
   }
 
+  // Personalización de ventanas (tl-window-core.js + window-customizer.js): se carga
+  // bajo demanda en las páginas que no la incluyen (home.html ya la trae).
+  function ensureWindowCustomizer() {
+    if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', ensureWindowCustomizer, { once: true }); return; }
+    var V = '?v=20261207a';
+    if (!document.querySelector('link[href*="window-customizer.css"]')) {
+      var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'assets/sim/css/window-customizer.css' + V; document.head.appendChild(l);
+    }
+    if (window.WindowCustomizerUI || document.querySelector('script[src*="window-customizer.js"]')) return;
+    var loadUI = function () { var s2 = document.createElement('script'); s2.src = 'assets/sim/js/window-customizer.js' + V; document.body.appendChild(s2); };
+    if (window.TLWindow || document.querySelector('script[src*="tl-window-core.js"]')) { loadUI(); return; }
+    var c = document.createElement('script'); c.src = 'assets/sim/js/tl-window-core.js' + V; c.onload = loadUI; document.body.appendChild(c);
+  }
+
   function buildNotif() {
     var d = document.createElement('div');
     d.className = 'dd-notif'; d.id = 'ddNotif'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Notificaciones');
@@ -225,6 +240,7 @@
       '<div class="dd-nt-body dd-nt-settings">' + settingsHTML() + '</div>' +
       '<div class="dd-nt-foot">Inbox by <svg viewBox="0 0 12 12" width="10" height="10" fill="currentColor"><path d="M6 0l1.6 4.4L12 6 7.600 7.600 6 12 4.400 7.600 0 6l4.400-1.600z"/></svg> Novu</div>';
     ensureDigitAnalyzer();
+    ensureWindowCustomizer();
     var renderSettings = wireSettings(d);
     // Correos "enviados" (simulados): aparecen 3 minutos después de solicitar un retiro.
     var mailBox = document.createElement('div'); mailBox.className = 'dd-nt-mails';
@@ -319,9 +335,11 @@
     document.addEventListener('click', function (ev) {
       if (!pop.classList.contains('open')) return;
       if (pop.contains(ev.target) || (bell && bell.contains(ev.target))) return;
+      // La ventana de prueba de "Personalización de ventanas" no cierra el menú.
+      if (ev.target && ev.target.closest && ev.target.closest('.tlw-root')) return;
       closeNotif();
     });
-    document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') closeNotif(); });
+    document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && !document.querySelector('.tlw-overlay, .tlw-inline')) closeNotif(); });
     window.addEventListener('resize', function () { if (pop.classList.contains('open')) placeNotif(); });
     pop.querySelector('.dd-nt-more').addEventListener('click', function (ev) {
       ev.stopPropagation(); var m = pop.querySelector('.dd-nt-menu'); m.hidden = !m.hidden;

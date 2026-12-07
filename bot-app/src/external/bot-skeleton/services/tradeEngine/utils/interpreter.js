@@ -4,6 +4,7 @@ import JSInterpreter from '@deriv/js-interpreter';
 import { unrecoverable_errors } from '../../../constants/messages';
 import { observer as globalObserver } from '../../../utils/observer';
 import { api_base } from '../../api/api-base';
+import { closeAllWindows, REQUEST_INPUT_FN } from '../../../../../utils/tl-window';
 import Interface from '../Interface';
 import { createScope } from './cliTools';
 
@@ -96,7 +97,7 @@ const Interpreter = () => {
 
     function initFunc(js_interpreter, scope) {
         const bot_interface = bot.getInterface();
-        const { getTicksInterface, alert, prompt, sleep, console: custom_console } = bot_interface;
+        const { getTicksInterface, alert, prompt, requestInput, sleep, console: custom_console } = bot_interface;
         const ticks_interface = getTicksInterface;
 
         js_interpreter.setProperty(scope, 'console', js_interpreter.nativeToPseudo(custom_console));
@@ -105,6 +106,11 @@ const Interpreter = () => {
         // (like sleep below) to keep pausing the strategy until dismissed.
         js_interpreter.setProperty(scope, 'alert', createAsync(js_interpreter, alert));
         js_interpreter.setProperty(scope, 'prompt', createAsync(js_interpreter, prompt));
+        // Bloque "Request an input": la ventana de TradeLab Bot es asíncrona, así que se
+        // registra como función asíncrona del intérprete. JS-Interpreter pausa la
+        // estrategia en esta llamada y la reanuda (loop) cuando la promesa se resuelve,
+        // devolviendo el valor introducido al bloque.
+        js_interpreter.setProperty(scope, REQUEST_INPUT_FN, createAsync(js_interpreter, requestInput));
         js_interpreter.setProperty(
             scope,
             'getPurchaseReference',
@@ -207,6 +213,8 @@ const Interpreter = () => {
             try {
                 $scope.stopped = true;
                 $scope.is_error_triggered = false;
+                // Si el bot se detiene mientras espera un dato, se cierra la ventana pendiente.
+                closeAllWindows('runtime');
                 globalObserver.emit('bot.stop');
                 const { ticksService } = $scope;
                 // Unsubscribe previous ticks_history subscription

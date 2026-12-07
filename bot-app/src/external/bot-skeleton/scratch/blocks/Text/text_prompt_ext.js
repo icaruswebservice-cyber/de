@@ -1,4 +1,5 @@
 import { localize } from '@deriv-com/translations';
+import { REQUEST_INPUT_FN } from '../../../../../utils/tl-window';
 import { emptyTextValidator, modifyContextMenu } from '../../utils';
 
 window.Blockly.Blocks.text_prompt_ext = {
@@ -64,6 +65,9 @@ window.Blockly.Blocks.text_prompt_ext = {
     },
 };
 
+// Evita que una variable del usuario se llame igual que la función interna.
+window.Blockly.JavaScript.javascriptGenerator.addReservedWords?.(REQUEST_INPUT_FN);
+
 window.Blockly.JavaScript.javascriptGenerator.forBlock.text_prompt_ext = block => {
     let msg, code;
 
@@ -81,11 +85,14 @@ window.Blockly.JavaScript.javascriptGenerator.forBlock.text_prompt_ext = block =
             ) || "''";
     }
 
-    if (block.getFieldValue('TYPE') === 'NUMBER') {
-        code = `parseFloat(window.prompt(${msg}))`;
-    } else {
-        code = `window.prompt(${msg})`;
-    }
+    // La solicitud se resuelve con la ventana de TradeLab Bot (móvil) o la edición
+    // integrada (escritorio). Es una función asíncrona del intérprete
+    // (services/tradeEngine/utils/interpreter.js): la estrategia queda en pausa hasta
+    // que el usuario responde y el valor vuelve a este bloque.
+    // TEXT → texto o null si se cancela; NUMBER → número (NaN si se cancela),
+    // igual que el antiguo parseFloat(window.prompt(...)).
+    const type = block.getFieldValue('TYPE') === 'NUMBER' ? 'NUMBER' : 'TEXT';
+    code = `${REQUEST_INPUT_FN}(${msg}, '${type}')`;
 
     return [code, window.Blockly.JavaScript.javascriptGenerator.ORDER_FUNCTION_CALL];
 };

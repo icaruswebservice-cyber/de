@@ -1,0 +1,35 @@
+/* Personalización de ventanas (panel de la campanita). Usa las variables
+   --da-* de digit-analyzer.css para respetar el tema claro/oscuro. */
+.wc-card{--da-bg:var(--bg-white,#fff);--da-soft:var(--bg-light-gray,#f5f5f6);--da-text:var(--text-dark,#0e0e0e);--da-muted:var(--text-muted,#6e7377);--da-line:var(--border-color,#e6e6e8);--da-bad:var(--red,#ff444f)}
+.wc-card .balance-manager-header{display:flex;align-items:center;justify-content:space-between;gap:.5rem}
+.wc-body{display:flex;flex-direction:column;gap:.625rem;margin-top:.5rem}
+.wc-body[hidden],.wc-card [hidden]{display:none!important}
+.wc-btn{font:inherit;font-size:.8125rem;font-weight:700;border-radius:.625rem;padding:.5rem .75rem;cursor:pointer;border:1px solid var(--da-line);background:var(--da-soft);color:var(--da-text);line-height:1.2}
+.wc-btn-ghost{background:transparent}
+.wc-btn-primary{background:var(--da-bad);border-color:var(--da-bad);color:#fff}
+.wc-toggle{padding:.375rem .75rem}
+.wc-preview-box{display:flex;flex-direction:column;gap:.5rem}
+.wc-tabs{display:flex;gap:.25rem;background:var(--da-soft);border-radius:.625rem;padding:.25rem}
+.wc-tabs button{flex:1;border:0;background:transparent;color:var(--da-muted);font:inherit;font-size:.8125rem;font-weight:700;padding:.375rem;border-radius:.5rem;cursor:pointer}
+.wc-tabs button.on{background:var(--da-bg);color:var(--da-text);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.wc-test{align-self:flex-start}
+.wc-sec{border:1px solid var(--da-line);border-radius:.75rem;padding:0 .75rem;background:var(--da-bg)}
+.wc-sec>summary{cursor:pointer;font-weight:700;font-size:.875rem;padding:.625rem 0;color:var(--da-text);list-style-position:inside}
+.wc-sec-body{display:flex;flex-direction:column;gap:.5rem;padding-bottom:.75rem}
+.wc-field{display:flex;flex-direction:column;gap:.25rem;font-size:.75rem;font-weight:600;color:var(--da-muted);min-width:0}
+.wc-field input[type=text],.wc-field input[type=url],.wc-field select{font:inherit;font-size:.875rem;font-weight:400;color:var(--da-text);background:var(--da-soft);border:1px solid var(--da-line);border-radius:.625rem;padding:.5rem .625rem;width:100%;box-sizing:border-box;min-width:0}
+.wc-color{display:flex;align-items:center;gap:.5rem}
+.wc-color input[type=color]{width:2.75rem;height:2rem;padding:0;border:1px solid var(--da-line);border-radius:.5rem;background:none;cursor:pointer}
+.wc-color code{font-size:.75rem;color:var(--da-text)}
+.wc-range{display:flex;align-items:center;gap:.5rem}
+.wc-range input{flex:1;accent-color:var(--da-bad)}
+.wc-range output{min-width:2.75rem;text-align:right;font-size:.75rem;color:var(--da-text)}
+.wc-img-actions{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.25rem}
+.wc-img-actions label{display:inline-flex;align-items:center}
+.wc-check{display:flex;align-items:center;gap:.5rem;font-size:.875rem;color:var(--da-text);cursor:pointer}
+.wc-check input{width:1.05rem;height:1.05rem;accent-color:var(--da-bad)}
+.wc-help{display:block;font-size:.6875rem;font-weight:400;color:var(--da-muted);line-height:1.4}
+.wc-device{font-size:.75rem;color:var(--da-muted);margin:0}
+.wc-dirty{font-size:.75rem;color:#c77700;margin:0}
+.wc-actions{display:flex;gap:.5rem;flex-wrap:wrap}
+.wc-actions .wc-btn{flex:1 1 9rem}

@@ -3,6 +3,7 @@ import './block_svg';
 import './colours';
 import './constant';
 import './data_category';
+import './dialog';
 import './field';
 import './flyout_base';
 import './gesture';
