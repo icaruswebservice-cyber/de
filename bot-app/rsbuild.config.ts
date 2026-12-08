@@ -97,7 +97,7 @@ export default defineConfig({
     proxy: {
       '/nequi/': {
         target: 'http://127.0.0.1:4173',
-        context: pathname => /^\/nequi\/(?:index\.html|sw\.js|manifest\.webmanifest|(?:apple-touch-icon|favicon-64|icon-192|icon-512|icon-maskable-512)\.png)?$/.test(pathname),
+        context: pathname => /^\/nequi\/(?:index\.html|conexion-pruebas\.js|sw\.js|manifest\.webmanifest|(?:apple-touch-icon|favicon-64|icon-192|icon-512|icon-maskable-512)\.png)?$/.test(pathname),
         pathRewrite: { '^/nequi/': '/' },
       },
     },
