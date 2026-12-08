@@ -561,6 +561,15 @@ a.pr-item{color:inherit;}
 .dd-nt-mail small{display:block;margin-top:0.25rem;font-size:0.75rem;color:#6e7377;line-height:1rem;word-break:break-all;}
 .dp-wd{margin-top:2.5rem;padding-top:1.5rem;border-top:1px solid #e8e8ea;}
 .dp-sub{font-size:1.25rem;font-weight:700;line-height:1.75rem;margin:0 0 1.25rem;color:#0e0e0e;}
+#dpConnection summary{cursor:pointer;}
+#dpConnection [hidden]{display:none!important;}
+.dp-connection-state{display:flex;align-items:center;gap:.75rem;margin-bottom:.75rem;}
+.dp-connection-state img{flex:none;border-radius:.5rem;}
+.dp-connection-state p{margin:0;}
+.dp-connection-hint{margin:-.75rem 0 .75rem;color:#555;font-size:.875rem;}
+.dp-connection-remove{padding:.5rem 0;border:0;background:none;color:#b60037;font:inherit;font-size:.875rem;font-weight:600;cursor:pointer;}
+.dp-connection-remove:disabled{opacity:.6;cursor:default;}
+
 
 /* ----- Mercados más negociados: esqueleto de carga y dibujo de las gráficas ----- */
 .mk-title-skel{display:none;width:7rem;height:1.5rem;border-radius:0.25rem;background:#e4e6eb;margin-bottom:1.0625rem;}

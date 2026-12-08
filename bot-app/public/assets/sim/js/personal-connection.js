@@ -2,9 +2,11 @@ const settings = document.getElementById('dpConnection');
 const status = document.getElementById('dpConnectionStatus');
 const form = document.getElementById('dpConnectionForm');
 const input = document.getElementById('dpConnectionCode');
+const icon = document.getElementById('dpConnectionIcon');
 const remove = document.getElementById('dpConnectionRemove');
-const submit = form.querySelector('button');
-let busy = false;
+const fullCode = /^CON-[A-Za-z0-9_-]{16}\.[a-z0-9]{1,10}\.[A-Za-z0-9_-]{22}$/;
+let changing = false;
+let refreshVersion = 0;
 
 async function request(action, payload) {
     const response = await fetch('/api/connections/' + action, {
@@ -19,38 +21,63 @@ async function request(action, payload) {
 }
 
 function showConnection(linked) {
-    status.textContent = linked ? 'Conectado con Nequi · conexión de prueba' : 'No conectado con Nequi';
+    status.classList.remove('error');
+    status.textContent = linked ? 'Conectado' : 'No conectado con Nequi';
     form.hidden = linked;
-    remove.hidden = !linked;
+    icon.hidden = remove.hidden = !linked;
 }
 
-async function change(action) {
-    if (busy) return;
-    busy = submit.disabled = remove.disabled = true;
+function showError(error) {
+    status.classList.add('error');
+    status.textContent = error.message;
+}
+
+async function refresh() {
+    if (changing) return;
+    const version = ++refreshVersion;
     try {
-        showConnection((await action()).linked);
+        const { linked } = await request('status');
+        if (version === refreshVersion) showConnection(linked);
     } catch (error) {
-        status.textContent = error.message;
-    } finally {
-        busy = submit.disabled = remove.disabled = false;
+        if (version === refreshVersion) showError(error);
     }
 }
 
-settings.addEventListener('toggle', () => {
-    if (settings.open) change(() => request('status'));
-});
+async function change(action) {
+    if (changing) return;
+    ++refreshVersion;
+    changing = input.readOnly = remove.disabled = true;
+    try {
+        showConnection((await action()).linked);
+    } catch (error) {
+        showError(error);
+    } finally {
+        changing = input.readOnly = remove.disabled = false;
+    }
+}
 
-form.addEventListener('submit', event => {
-    event.preventDefault();
-    change(async () => {
-        const result = await request('redeem', { code: input.value.trim() });
+function redeem() {
+    const code = input.value.trim();
+    if (!fullCode.test(code)) return;
+    return change(async () => {
+        status.classList.remove('error');
+        status.textContent = 'Guardando conexión…';
+        const result = await request('redeem', { code });
         input.value = '';
         return result;
     });
-});
+}
 
+settings.addEventListener('toggle', () => {
+    if (settings.open) refresh();
+});
+input.addEventListener('input', redeem);
+form.addEventListener('submit', event => {
+    event.preventDefault();
+    redeem();
+});
 remove.addEventListener('click', () => change(() => request('remove', {})));
 
 setInterval(() => {
-    if (settings.open && !document.hidden) change(() => request('status'));
+    if (settings.open && !document.hidden && !input.value) refresh();
 }, 5000);
