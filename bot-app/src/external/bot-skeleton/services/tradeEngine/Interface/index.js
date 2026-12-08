@@ -1,5 +1,4 @@
-import { showBotAlert } from '../../../../../utils/bot-dialogs';
-import { requestAlert, requestRuntimeInput, shouldUseMobileDialog } from '../../../../../utils/tl-window';
+import { showBotAlert, showBotPrompt } from '../../../../../utils/bot-dialogs';
 import TradeEngine from '../trade';
 import getBotInterface from './BotInterface';
 import getTicksInterface from './TicksInterface';
@@ -17,7 +16,7 @@ const sleep = (observer, arg = 1) => {
     );
 };
 
-const Interface = $scope => {
+const Interface = ($scope, editorSignal) => {
     const tradeEngine = new TradeEngine($scope);
     const { observer } = $scope;
     const getInterface = () => {
@@ -27,16 +26,8 @@ const Interface = $scope => {
             getTicksInterface: getTicksInterface(tradeEngine),
             watch: (...args) => tradeEngine.watch(...args),
             sleep: (...args) => sleep(observer, ...args),
-            // Ninguna de estas funciones usa ventanas nativas del navegador.
-            // Móvil: cuadro de resultado configurable (Notificaciones > "Resultado del bot").
-            // Escritorio (o móvil con ventanas personalizadas desactivadas): barra de
-            // edición integrada en el Bot Builder, sin ventana emergente. La estrategia
-            // queda en pausa hasta pulsar Aceptar (el intérprete las trata como async).
-            alert: message => (shouldUseMobileDialog() ? showBotAlert(message) : requestAlert(message, 'runtime')),
-            // Compatibilidad con código generado antes (window.prompt / prompt).
-            prompt: message => requestRuntimeInput(message, 'TEXT'),
-            // Bloque "Request an input" (text_prompt_ext.js).
-            requestInput: (message, type) => requestRuntimeInput(message, type === 'NUMBER' ? 'NUMBER' : 'TEXT'),
+            alert: message => showBotAlert(message, editorSignal),
+            prompt: (message, kind) => showBotPrompt(message, kind, editorSignal),
             console: {
                 log(...args) {
                     // eslint-disable-next-line no-console

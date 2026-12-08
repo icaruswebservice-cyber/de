@@ -2,6 +2,7 @@ import * as BlocklyJavaScript from 'blockly/javascript';
 import { localize } from '@deriv-com/translations';
 import { setColors } from './hooks/colours.js';
 import goog from './goog.js';
+import { installValueEditor } from './hooks/value-editor';
 
 window.goog = goog;
 
@@ -27,9 +28,16 @@ const modifyBlocklyWorkSpaceContextMenu = () => {
     });
 };
 
+let editorInstalled = false;
+
 export const loadBlockly = async isDarkMode => {
     const BlocklyModule = await import('blockly');
     window.Blockly = BlocklyModule.default;
+    if (!editorInstalled) {
+        installValueEditor(window.Blockly);
+        BlocklyJavaScript.javascriptGenerator.addReservedWords('BinaryBotPrivateInput');
+        editorInstalled = true;
+    }
     window.Blockly.Colours = {};
     const BlocklyGenerator = new window.Blockly.Generator('code');
     const BlocklyJavaScriptGenerator = {

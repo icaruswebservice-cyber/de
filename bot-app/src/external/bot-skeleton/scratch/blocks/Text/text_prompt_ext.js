@@ -1,20 +1,11 @@
 import { localize } from '@deriv-com/translations';
-import { REQUEST_INPUT_FN } from '../../../../../utils/tl-window';
 import { emptyTextValidator, modifyContextMenu } from '../../utils';
 
 window.Blockly.Blocks.text_prompt_ext = {
     init() {
         this.jsonInit(this.definition());
-        const typeField = this.getField('TYPE');
-        typeField.setValidator(value => {
-            if (value === 'TEXT') {
-                this.setOutput(true, 'String');
-            } else if (value === 'NUMBER') {
-                this.setOutput(true, 'Number');
-            }
-            this.initSvg();
-            this.renderEfficiently();
-            return undefined;
+        this.getField('TYPE').setValidator(value => {
+            this.setOutput(true, value === 'NUMBER' ? 'Number' : 'String');
         });
     },
     customContextMenu(menu) {
@@ -40,8 +31,7 @@ window.Blockly.Blocks.text_prompt_ext = {
                     name: 'TEXT',
                 },
             ],
-            output:
-                typeof this.getFieldValue === 'function' && this.getFieldValue('TYPE') === 'TEXT' ? 'String' : 'Number',
+            output: 'String',
             outputShape: window.Blockly.OUTPUT_SHAPE_ROUND,
             colour: window.Blockly.Colours.Special3.colour,
             colourSecondary: window.Blockly.Colours.Special3.colourSecondary,
@@ -54,7 +44,7 @@ window.Blockly.Blocks.text_prompt_ext = {
         return {
             display_name: localize('Request an input'),
             description: localize(
-                'This block displays a dialog box that uses a customised message to prompt for an input. The input can be either a string of text or a number and can be assigned to a variable. When the dialog box is displayed, your strategy is paused and will only resume after you enter a response and click "OK".'
+                'This block asks for text or a number and pauses the strategy until you accept or cancel.'
             ),
         };
     },
@@ -65,34 +55,17 @@ window.Blockly.Blocks.text_prompt_ext = {
     },
 };
 
-// Evita que una variable del usuario se llame igual que la función interna.
-window.Blockly.JavaScript.javascriptGenerator.addReservedWords?.(REQUEST_INPUT_FN);
+const generator = window.Blockly.JavaScript.javascriptGenerator;
 
-window.Blockly.JavaScript.javascriptGenerator.forBlock.text_prompt_ext = block => {
-    let msg, code;
+function generatePrompt(block, numericConversion) {
+    const msg = block.getField('TEXT')
+        ? generator.quote_(block.getFieldValue('TEXT'))
+        : generator.valueToCode(block, 'TEXT', generator.ORDER_NONE) || "''";
+    const numeric = block.getFieldValue('TYPE') === 'NUMBER';
+    const request = `BinaryBotPrivateInput(${msg}, ${numeric ? "'decimal'" : "'text'"})`;
+    return [numeric ? `${numericConversion}(${request})` : request, generator.ORDER_FUNCTION_CALL];
+}
 
-    if (block.getField('TEXT')) {
-        // Internal message
-        // eslint-disable-next-line no-underscore-dangle
-        msg = window.Blockly.JavaScript.javascriptGenerator.quote_(block.getFieldValue('TEXT'));
-    } else {
-        // External message
-        msg =
-            window.Blockly.JavaScript.javascriptGenerator.valueToCode(
-                block,
-                'TEXT',
-                window.Blockly.JavaScript.javascriptGenerator.ORDER_NONE
-            ) || "''";
-    }
-
-    // La solicitud se resuelve con la ventana de TradeLab Bot (móvil) o la edición
-    // integrada (escritorio). Es una función asíncrona del intérprete
-    // (services/tradeEngine/utils/interpreter.js): la estrategia queda en pausa hasta
-    // que el usuario responde y el valor vuelve a este bloque.
-    // TEXT → texto o null si se cancela; NUMBER → número (NaN si se cancela),
-    // igual que el antiguo parseFloat(window.prompt(...)).
-    const type = block.getFieldValue('TYPE') === 'NUMBER' ? 'NUMBER' : 'TEXT';
-    code = `${REQUEST_INPUT_FN}(${msg}, '${type}')`;
-
-    return [code, window.Blockly.JavaScript.javascriptGenerator.ORDER_FUNCTION_CALL];
-};
+generator.forBlock.text_prompt_ext = block => generatePrompt(block, 'parseFloat');
+// Older XML can use the built-in block with an embedded message field.
+generator.forBlock.text_prompt = block => generatePrompt(block, 'Number');
