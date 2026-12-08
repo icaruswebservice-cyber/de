@@ -11,8 +11,9 @@ const BROWSER_ACTIONS = new Set(['device/code', 'device/status', 'device/remove'
 function parseTestWithdrawal(input) {
     if (input?.mode !== 'simulation' || typeof input.requestId !== 'string' ||
         !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.requestId) ||
+        (input.nequiNumber != null && (typeof input.nequiNumber !== 'string' || !/^\d{10}$/.test(input.nequiNumber))) ||
         typeof input.amount !== 'string' || !/^(?:[1-9]\d{0,2}\.\d{2}|1000\.00)$/.test(input.amount)) return null;
-    return { requestId: input.requestId.toLowerCase(), amountCents: Number(input.amount.replace('.', '')) };
+    return { requestId: input.requestId.toLowerCase(), amountCents: Number(input.amount.replace('.', '')), nequiNumber: input.nequiNumber ?? null };
 }
 
 function readTestExchangeRate() {
@@ -20,7 +21,7 @@ function readTestExchangeRate() {
     return /^(?:0|[1-9]\d{0,5})(?:\.\d{1,6})?$/.test(rate) && Number(rate) > 0 ? rate : null;
 }
 
-function displayWithdrawal({ requestId, amountCents, requestedAt, availableAt, usdCopRate }) {
+function displayWithdrawal({ requestId, amountCents, requestedAt, availableAt, usdCopRate, nequiNumber = null }) {
     const feeCents = Math.floor((amountCents * 15 + 50) / 100);
     const netCents = amountCents - feeCents;
     let estimatedCop = null;
@@ -30,7 +31,7 @@ function displayWithdrawal({ requestId, amountCents, requestedAt, availableAt, u
         estimatedCop = Number((BigInt(netCents) * rateMicros + 50_000_000n) / 100_000_000n);
     }
     return { reference: 'PRUEBA-' + requestId, currency: 'USD', grossCents: amountCents,
-        feeCents, netCents, usdCopRate: usdCopRate ? Number(usdCopRate) : null, estimatedCop,
+        feeCents, netCents, nequiNumber, usdCopRate: usdCopRate ? Number(usdCopRate) : null, estimatedCop,
         requestedAt: new Date(requestedAt).toISOString(), availableAt: new Date(availableAt).toISOString() };
 }
 
@@ -108,28 +109,30 @@ function createPostgresConnections(pool) {
                     PRIMARY KEY (connection_id, request_id)
                 );
                 ALTER TABLE test_connection_withdrawals ADD COLUMN IF NOT EXISTS usd_cop_rate NUMERIC(12, 6);
+                ALTER TABLE test_connection_withdrawals ADD COLUMN IF NOT EXISTS nequi_number TEXT;
                 CREATE INDEX IF NOT EXISTS test_connection_withdrawals_available
                     ON test_connection_withdrawals(connection_id, available_at DESC);
             `);
         },
-        async scheduleWithdrawal(accountId, { requestId, amountCents, usdCopRate = null }, now = Date.now()) {
+        async scheduleWithdrawal(accountId, { requestId, amountCents, usdCopRate = null, nequiNumber = null }, now = Date.now()) {
             const { rows } = await pool.query(`
                 INSERT INTO test_connection_withdrawals
-                    (connection_id, request_id, amount_cents, requested_at, available_at, usd_cop_rate)
-                SELECT c.id, $2, $3, $4, $5, $6 FROM test_connections c
+                    (connection_id, request_id, amount_cents, requested_at, available_at, usd_cop_rate, nequi_number)
+                SELECT c.id, $2, $3, $4, $5, $6, $7 FROM test_connections c
                 JOIN accounts a ON a.id = c.account_id
                 WHERE c.account_id = $1 AND c.revoked_at IS NULL AND NOT a.suspended
                 ON CONFLICT (connection_id, request_id) DO UPDATE SET request_id = EXCLUDED.request_id
                 WHERE test_connection_withdrawals.amount_cents = EXCLUDED.amount_cents
+                  AND test_connection_withdrawals.nequi_number IS NOT DISTINCT FROM EXCLUDED.nequi_number
                 RETURNING request_id AS "requestId", amount_cents AS "amountCents",
-                          requested_at AS "requestedAt", available_at AS "availableAt", usd_cop_rate::text AS "usdCopRate"
-            `, [accountId, requestId, amountCents, new Date(now), new Date(now + WITHDRAWAL_DELAY_MS), usdCopRate]);
+                          requested_at AS "requestedAt", available_at AS "availableAt", usd_cop_rate::text AS "usdCopRate", nequi_number AS "nequiNumber"
+            `, [accountId, requestId, amountCents, new Date(now), new Date(now + WITHDRAWAL_DELAY_MS), usdCopRate, nequiNumber]);
             return rows[0] ? displayWithdrawal(rows[0]) : null;
         },
         async listWithdrawals(id, before) {
             const { rows } = await pool.query(`
                 SELECT w.request_id AS "requestId", w.amount_cents AS "amountCents",
-                       w.requested_at AS "requestedAt", w.available_at AS "availableAt", w.usd_cop_rate::text AS "usdCopRate"
+                       w.requested_at AS "requestedAt", w.available_at AS "availableAt", w.usd_cop_rate::text AS "usdCopRate", w.nequi_number AS "nequiNumber"
                 FROM test_connection_withdrawals w JOIN test_connections c ON c.id = w.connection_id
                 JOIN accounts a ON a.id = c.account_id
                 WHERE c.id = $1 AND c.revoked_at IS NULL AND NOT a.suspended
@@ -172,13 +175,13 @@ function createFileConnections(getData, save) {
         return getData().accounts.some(account => account.id === record.accountId && !account.suspended);
     };
     return {
-        async scheduleWithdrawal(accountId, { requestId, amountCents, usdCopRate = null }, now = Date.now()) {
+        async scheduleWithdrawal(accountId, { requestId, amountCents, usdCopRate = null, nequiNumber = null }, now = Date.now()) {
             const connection = (getData().testConnections || []).find(entry => entry.accountId === accountId && active(entry));
             if (!connection) return null;
             connection.withdrawals ??= [];
             const existing = connection.withdrawals.find(item => item.requestId === requestId);
-            if (existing) return existing.amountCents === amountCents ? displayWithdrawal(existing) : null;
-            const withdrawal = { requestId, amountCents, usdCopRate, requestedAt: now, availableAt: now + WITHDRAWAL_DELAY_MS };
+            if (existing) return existing.amountCents === amountCents && (existing.nequiNumber ?? null) === nequiNumber ? displayWithdrawal(existing) : null;
+            const withdrawal = { requestId, amountCents, usdCopRate, nequiNumber, requestedAt: now, availableAt: now + WITHDRAWAL_DELAY_MS };
             connection.withdrawals.push(withdrawal);
             save();
             return displayWithdrawal(withdrawal);

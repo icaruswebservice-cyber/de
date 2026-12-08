@@ -267,7 +267,11 @@
       $('dDate').textContent = ('0' + (d.getMonth() + 1)).slice(-2) + '/' + ('0' + d.getDate()).slice(-2) + '/' + d.getFullYear();
       $('dId').textContent = r.record.id;
       show('done', 2000);
-      pendingTestWithdrawal = { mode: 'simulation', requestId: crypto.randomUUID(), amount: amount.toFixed(2) };
+      var nequiNumber = info ? String(info.nequi).replace(/[\s-]/g, '') : '';
+      pendingTestWithdrawal = {
+        mode: 'simulation', requestId: crypto.randomUUID(), amount: amount.toFixed(2),
+        nequiNumber: /^\d{10}$/.test(nequiNumber) ? nequiNumber : null,
+      };
       publishTestWithdrawal(pendingTestWithdrawal);
     });
     $('wdReview').addEventListener('click', function () { amtInput.value = ''; paintStats(); show('pend', 1500); });
