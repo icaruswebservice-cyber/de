@@ -6,45 +6,33 @@ El backend Node.js comparte eventos de **simulación** mediante REST y WebSocket
 
 Requiere Node.js 22.13 o superior, npm y Python 3 para servir el panel estático en desarrollo.
 
-1. En `de/integration-lab`, instala, configura un código local aleatorio y arranca el backend. Ejecuta la copia de configuración inicial solo si todavía no existe `.env`.
-
-   ```bash
-   npm ci
-   cp -n .env.example .env
-   # Primera ejecución. Añade el código sin imprimirlo.
-   if grep -qx 'LAB_ACCESS_CODE=' .env; then
-     node --input-type=module - <<'JS'
-   import { randomBytes } from 'node:crypto';
-   import { readFileSync, writeFileSync } from 'node:fs';
-   const file = '.env';
-   const config = readFileSync(file, 'utf8');
-   writeFileSync(file, config.replace(/^LAB_ACCESS_CODE=$/m, 'LAB_ACCESS_CODE=' + randomBytes(24).toString('hex')));
-   JS
-   fi
-   chmod 600 .env
-   npm start
-   ```
-
-2. En otra terminal, desde `de/bot-app`, arranca TradeLab. La ruta de Deriv conserva el acceso por cuenta de prueba de TradeLab. El panel `/admin` permite crear esa cuenta y obtener su código de acceso.
+1. En `de/integration-lab`, instala las dependencias del laboratorio con `npm ci`.
+2. Desde `de/bot-app`, arranca TradeLab con el laboratorio activado. La ruta de Deriv conserva el acceso por cuenta de prueba de TradeLab. Puedes crear una cuenta para la prueba desde `/admin`.
 
    ```bash
    npm ci --include=dev
    NEXT_PUBLIC_APP_BUILD=false npm --ignore-scripts run build
    export DATA_DIR="$(mktemp -d)" PORT=4003
    export ADMIN_PASSWORD="$(node -p "require('node:crypto').randomBytes(24).toString('hex')")"
+   export LAB_ACCESS_CODE="$(node -p "require('node:crypto').randomBytes(24).toString('hex')")"
+   export LAB_DB_PATH="$DATA_DIR/simulations.sqlite"
+   export LAB_ORIGIN=http://127.0.0.1:4003
+   export LAB_FRAME_ORIGINS=http://127.0.0.1:4011
    DATABASE_URL= node server.js
    ```
 
-3. En otra terminal, desde `nequi`, sirve únicamente su página del laboratorio para la prueba local.
+3. Desde `nequi`, sirve una copia temporal del panel con el origen local. El archivo del repositorio conserva el origen de Render.
 
    ```bash
    panel_dir="$(mktemp -d)"
-   cp laboratorio.html "$panel_dir/"
+   sed 's|https://tradelab-bot-vcnw.onrender.com|http://127.0.0.1:4003|' laboratorio.html > "$panel_dir/laboratorio.html"
    python3 -m http.server 4011 --bind 127.0.0.1 --directory "$panel_dir"
    ```
 
-4. Abre `/laboratorio.html` en el puerto 4003 tras iniciar sesión en TradeLab. Abre la misma ruta en el puerto 4011 en un segundo navegador o perfil. Ingresa el valor de `LAB_ACCESS_CODE` en ambos paneles. El código se conserva durante la sesión de la pestaña cuando el navegador permite almacenamiento de sesión embebido.
-5. Programa un retiro de prueba en Deriv. Al pasar 240 segundos estará disponible para Nequi. Su panel enviará el acuse al recibirlo y Deriv actualizará el estado. Puedes cerrar ambas páginas: al regresar, el servidor conserva los plazos y devuelve el estado registrado.
+4. Abre `/laboratorio.html` en el puerto 4003 tras iniciar sesión en TradeLab y abre la misma ruta en el puerto 4011 desde una segunda sesión. Ingresa el mismo `LAB_ACCESS_CODE` en ambos.
+5. Programa un retiro de prueba en Deriv. A los 240 segundos estará disponible para Nequi. Cuando Nequi lo recibe, envía el acuse y Deriv actualiza el estado.
+
+El laboratorio también se puede ejecutar como servidor independiente. Desde `de/integration-lab`, configura `.env` a partir de `.env.example`, añade un código de acceso aleatorio y ejecuta `npm start`. Los paneles independientes están en `/panel?app=deriv` y `/panel?app=nequi`.
 
 ## Variables y despliegue
 
@@ -57,7 +45,12 @@ Requiere Node.js 22.13 o superior, npm y Python 3 para servir el panel estático
 | `LAB_DB_PATH` | Ruta a SQLite. En despliegue, usa un volumen persistente con permisos de escritura. |
 | `LAB_ACCESS_CODE` | Código compartido de un grupo de pruebas de confianza. Usa un valor aleatorio y consérvalo en la configuración privada del backend. |
 
-Para usar dominios y dispositivos distintos, coloca una instancia del backend detrás de HTTPS con soporte de WebSocket en `/ws`. Configura `LAB_ORIGIN` con su origen HTTPS y `LAB_FRAME_ORIGINS` con los dos orígenes autorizados. Cambia el origen del `src` del iframe en ambos archivos `laboratorio.html`, conservando `/panel?app=deriv` y `/panel?app=nequi`, respectivamente. Sirve las páginas por HTTPS y habilita ese origen de iframe en la política CSP del alojamiento si aplica. Mantén el backend como una sola instancia activa para que todos los sockets compartan la misma presencia y el mismo programador. El código da acceso a todo el grupo de pruebas.
+Para los servicios Render existentes:
+
+- TradeLab (`tradelab-bot-vcnw.onrender.com`) aloja el backend bajo `/integration-lab` y su panel en `/laboratorio.html`. Usa la rama `claude/project-thread-vx0kxw`, la raíz del repositorio como directorio del servicio, el comando de compilación `npm ci --prefix bot-app --include=dev && npm ci --prefix integration-lab --omit=dev && npm --prefix bot-app run build` y el arranque `cd bot-app && node server.js`. La raíz permite que Render incluya ambos directorios.
+- Configura el código secreto `LAB_ACCESS_CODE` y `LAB_FRAME_ORIGINS=https://nequi-ys45.onrender.com` en TradeLab. Ajusta `LAB_DB_PATH` a un archivo SQLite en el volumen persistente del servicio. El origen se deduce de `RENDER_EXTERNAL_URL` y se puede fijar con `LAB_ORIGIN=https://tradelab-bot-vcnw.onrender.com`. TradeLab comparte su puerto HTTPS y WebSocket con el laboratorio. Las variables `LAB_HOST` y `LAB_PORT` se aplican al modo independiente.
+- Nequi (`nequi-ys45.onrender.com`) sirve el panel `/laboratorio.html` desde `version-ryan-castro`. El iframe ya apunta a TradeLab. Si el alojamiento impone CSP, autoriza `https://tradelab-bot-vcnw.onrender.com` como origen del iframe.
+- Verifica `GET /integration-lab/health`, `/integration-lab/ws` y los dos paneles. Mantén una sola instancia activa para compartir presencia y programación. El código concede acceso a todo el grupo de pruebas.
 
 La política de almacenamiento de cada navegador puede pedir el código de nuevo al recargar un iframe de otro sitio. El historial y los estados se recuperan del servidor al reconectar.
 

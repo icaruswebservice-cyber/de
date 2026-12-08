@@ -49,7 +49,7 @@ function updateControls() {
 async function api(path, payload) {
     const headers = { Authorization: 'Bearer ' + code, 'X-Lab-Role': role };
     if (payload) headers['Content-Type'] = 'application/json';
-    const response = await fetch(path, {
+    const response = await fetch(new URL(path, location.href), {
         method: payload ? 'POST' : 'GET',
         headers,
         body: payload ? JSON.stringify(payload) : undefined,
@@ -89,7 +89,7 @@ async function confirm(event) {
     acknowledging.add(event.id);
     const current = socket;
     try {
-        await api('/api/events/' + encodeURIComponent(event.id) + '/ack', {});
+        await api('./api/events/' + encodeURIComponent(event.id) + '/ack', {});
     } catch {
         // A fresh snapshot retries any acknowledgement that did not commit.
         if (socket === current) current.close();
@@ -102,7 +102,7 @@ function connect() {
     if (!code || socket) return;
     clearTimeout(retry);
     connection.textContent = 'Conectando…';
-    const url = new URL('/ws', location.href);
+    const url = new URL('./ws', location.href);
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
     const current = new WebSocket(url);
     socket = current;
@@ -179,7 +179,7 @@ if (role === 'deriv' || role === 'nequi') {
         sending = true;
         updateControls();
         try {
-            const result = await api('/api/events', draft);
+            const result = await api('./api/events', draft);
             draft = undefined;
             remember('-draft', null);
             amountInput.value = '';

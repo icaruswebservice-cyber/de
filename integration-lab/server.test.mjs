@@ -20,8 +20,8 @@ async function portForTest() {
     return port;
 }
 
-function client(origin, role, accessCode = code) {
-    const socket = new WebSocket(origin.replace('http', 'ws') + '/ws', { origin });
+function client(origin, role, accessCode = code, prefix = '') {
+    const socket = new WebSocket(origin.replace('http', 'ws') + prefix + '/ws', { origin });
     const messages = [];
     socket.on('open', () => socket.send(JSON.stringify({ role, code: accessCode })));
     socket.on('message', data => messages.push(JSON.parse(data)));
@@ -120,5 +120,34 @@ test('REST, WebSockets, persistencia, temporizadores y acuses idempotentes', { t
         for (const peer of peers) peer.disconnect();
         if (lab) await lab.close();
         await rm(directory, { recursive: true, force: true });
+    }
+});
+
+
+test('El prefijo de TradeLab sirve panel, API y WebSocket', async () => {
+    const port = await portForTest();
+    const origin = `http://127.0.0.1:${port}`;
+    const prefix = '/integration-lab';
+    const lab = await createLab({ database: ':memory:', accessCode: code, origin, prefix });
+    let peer;
+    try {
+        await new Promise(resolve => lab.server.listen(port, '127.0.0.1', resolve));
+        const root = await fetch(origin + '/health');
+        assert.equal(root.status, 404);
+        const health = await fetch(origin + prefix + '/health');
+        assert.deepEqual(await health.json(), { mode: 'simulation' });
+        const panel = await fetch(origin + prefix + '/panel?app=deriv');
+        assert.match(await panel.text(), /src="\.\/panel\.js"/);
+        const module = await fetch(new URL('./panel.js', panel.url));
+        assert.equal(module.status, 200);
+        const snapshot = await fetch(origin + prefix + '/api/events', {
+            headers: { authorization: 'Bearer ' + code, 'x-lab-role': 'deriv' },
+        });
+        assert.deepEqual((await snapshot.json()).events, []);
+        peer = client(origin, 'deriv', code, prefix);
+        await peer.waitFor(message => message.presence.deriv === 1);
+    } finally {
+        peer?.disconnect();
+        await lab.close();
     }
 });

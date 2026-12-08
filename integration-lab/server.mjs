@@ -33,7 +33,7 @@ async function readJson(req) {
     }
 }
 
-export async function createLab({ database, accessCode, origin, frameOrigins = [], delayMs = 240_000 }) {
+export async function createLab({ database, accessCode, origin, frameOrigins = [], delayMs = 240_000, prefix = '' }) {
     if (typeof accessCode !== 'string' || accessCode.length < 16) {
         throw new Error('LAB_ACCESS_CODE debe tener al menos 16 caracteres');
     }
@@ -120,9 +120,11 @@ export async function createLab({ database, accessCode, origin, frameOrigins = [
         res.end(JSON.stringify(body));
     }
 
-    const server = createServer(async (req, res) => {
+    async function handleRequest(req, res) {
         try {
-            const path = new URL(req.url, origin).pathname;
+            const pathname = new URL(req.url, origin).pathname;
+            if (!pathname.startsWith(prefix + '/')) return reply(res, 404, { error: 'Ruta desconocida' });
+            const path = pathname.slice(prefix.length);
             if (req.method === 'GET' && (path === '/panel' || path === '/panel.js')) {
                 const html = path === '/panel';
                 res.writeHead(200, {
@@ -176,15 +178,19 @@ export async function createLab({ database, accessCode, origin, frameOrigins = [
             if (!error.status) console.error('Error del laboratorio:', error.message);
             if (!res.destroyed && !res.headersSent) reply(res, error.status ?? 500, { error: error.status ? error.message : 'Error interno' });
         }
-    });
+    }
 
-    server.on('upgrade', (req, socket, head) => {
-        if (req.url !== '/ws' || req.headers.origin !== origin) {
+    function handleUpgrade(req, socket, head) {
+        if (req.url !== prefix + '/ws' || req.headers.origin !== origin) {
             socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
             return;
         }
         wss.handleUpgrade(req, socket, head, ws => wss.emit('connection', ws));
-    });
+    }
+
+    const server = createServer(handleRequest);
+    server.on('upgrade', handleUpgrade);
+
     wss.on('connection', socket => {
         socket.alive = true;
         const timeout = setTimeout(() => socket.close(1008, 'Autenticación requerida'), 5000);
@@ -217,7 +223,7 @@ export async function createLab({ database, accessCode, origin, frameOrigins = [
 
     reconcile();
     return {
-        server, adapters,
+        server, handleRequest, handleUpgrade, adapters,
         async close() {
             closing = true;
             clearTimeout(timer);
