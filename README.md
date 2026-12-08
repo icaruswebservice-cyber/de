@@ -47,6 +47,11 @@ npm start        # http://localhost:4003  (admin local: admin123)
 
 La vinculación funciona con la sesión y la base de datos habituales de TradeLab. En Render, el backend autoriza el origen `https://nequi-ys45.onrender.com` por defecto. Para probar con otro origen, configura `NEQUI_CONNECTION_ORIGIN` en TradeLab y el origen de TradeLab en `nequi/conexion-pruebas.js`. La base guarda el vínculo y el navegador de Nequi conserva una clave dedicada para consultar o cerrar ese vínculo. Entre ambos sitios solo circulan el código, la clave del navegador y el estado de la conexión.
 
+### Actividad de retiros de prueba
+
+Con los sitios vinculados, cada solicitud simulada de retiro por el formulario de Nequi programa un registro en **Tu info → Estado de conexión de pruebas → Actividad de prueba**. TradeLab guarda el importe en centavos de USD, calcula el descuento fijo del 15 % y publica el registro al cumplirse cuatro minutos desde la aceptación de la solicitud por el servidor. El registro muestra la solicitud y la hora de disponibilidad en `America/Bogota`. Los reenvíos de la misma solicitud conservan el importe y la hora originales.
+
+
 ## Desplegar en Render
 
 Ver `bot-app/DEPLOY.md`.

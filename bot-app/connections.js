@@ -3,8 +3,23 @@
 const { createHmac, randomBytes, timingSafeEqual } = require('node:crypto');
 
 const CODE_TTL_MS = 5 * 60_000;
+const WITHDRAWAL_DELAY_MS = 4 * 60_000;
 const PREFIX = '/api/connections/';
-const BROWSER_ACTIONS = new Set(['device/code', 'device/status', 'device/remove']);
+const BROWSER_ACTIONS = new Set(['device/code', 'device/status', 'device/remove', 'device/activity']);
+
+function parseTestWithdrawal(input) {
+    if (input?.mode !== 'simulation' || typeof input.requestId !== 'string' ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.requestId) ||
+        typeof input.amount !== 'string' || !/^(?:[1-9]\d{0,2}\.\d{2}|1000\.00)$/.test(input.amount)) return null;
+    return { requestId: input.requestId.toLowerCase(), amountCents: Number(input.amount.replace('.', '')) };
+}
+
+function displayWithdrawal({ requestId, amountCents, requestedAt, availableAt }) {
+    const feeCents = Math.floor((amountCents * 15 + 50) / 100);
+    return { reference: 'PRUEBA-' + requestId, currency: 'USD', grossCents: amountCents,
+        feeCents, netCents: amountCents - feeCents,
+        requestedAt: new Date(requestedAt).toISOString(), availableAt: new Date(availableAt).toISOString() };
+}
 
 function createConnectionTokens(secret) {
     const signature = (scope, value) => createHmac('sha256', secret)
@@ -56,7 +71,42 @@ function createPostgresConnections(pool) {
                 );
                 CREATE UNIQUE INDEX IF NOT EXISTS test_connections_active_account
                     ON test_connections(account_id) WHERE revoked_at IS NULL;
+                CREATE TABLE IF NOT EXISTS test_connection_withdrawals (
+                    connection_id TEXT NOT NULL REFERENCES test_connections(id) ON DELETE CASCADE,
+                    request_id UUID NOT NULL,
+                    amount_cents INTEGER NOT NULL CHECK (amount_cents BETWEEN 100 AND 100000),
+                    requested_at TIMESTAMPTZ NOT NULL,
+                    available_at TIMESTAMPTZ NOT NULL,
+                    PRIMARY KEY (connection_id, request_id)
+                );
+                CREATE INDEX IF NOT EXISTS test_connection_withdrawals_available
+                    ON test_connection_withdrawals(connection_id, available_at DESC);
             `);
+        },
+        async scheduleWithdrawal(accountId, { requestId, amountCents }, now = Date.now()) {
+            const { rows } = await pool.query(`
+                INSERT INTO test_connection_withdrawals
+                    (connection_id, request_id, amount_cents, requested_at, available_at)
+                SELECT c.id, $2, $3, $4, $5 FROM test_connections c
+                JOIN accounts a ON a.id = c.account_id
+                WHERE c.account_id = $1 AND c.revoked_at IS NULL AND NOT a.suspended
+                ON CONFLICT (connection_id, request_id) DO UPDATE SET request_id = EXCLUDED.request_id
+                WHERE test_connection_withdrawals.amount_cents = EXCLUDED.amount_cents
+                RETURNING request_id AS "requestId", amount_cents AS "amountCents",
+                          requested_at AS "requestedAt", available_at AS "availableAt"
+            `, [accountId, requestId, amountCents, new Date(now), new Date(now + WITHDRAWAL_DELAY_MS)]);
+            return rows[0] ? displayWithdrawal(rows[0]) : null;
+        },
+        async listWithdrawals(id, now = Date.now()) {
+            const { rows } = await pool.query(`
+                SELECT w.request_id AS "requestId", w.amount_cents AS "amountCents",
+                       w.requested_at AS "requestedAt", w.available_at AS "availableAt"
+                FROM test_connection_withdrawals w JOIN test_connections c ON c.id = w.connection_id
+                JOIN accounts a ON a.id = c.account_id
+                WHERE c.id = $1 AND c.revoked_at IS NULL AND NOT a.suspended AND w.available_at <= $2
+                ORDER BY w.available_at DESC, w.request_id LIMIT 50
+            `, [id, new Date(now)]);
+            return rows.map(displayWithdrawal);
         },
         async connect({ id, expiresAt }, accountId) {
             // Keep revoked codes until expiry so an unlinked code cannot be redeemed again.
@@ -92,6 +142,24 @@ function createFileConnections(getData, save) {
         return getData().accounts.some(account => account.id === record.accountId && !account.suspended);
     };
     return {
+        async scheduleWithdrawal(accountId, { requestId, amountCents }, now = Date.now()) {
+            const connection = (getData().testConnections || []).find(entry => entry.accountId === accountId && active(entry));
+            if (!connection) return null;
+            connection.withdrawals ??= [];
+            const existing = connection.withdrawals.find(item => item.requestId === requestId);
+            if (existing) return existing.amountCents === amountCents ? displayWithdrawal(existing) : null;
+            const withdrawal = { requestId, amountCents, requestedAt: now, availableAt: now + WITHDRAWAL_DELAY_MS };
+            connection.withdrawals.push(withdrawal);
+            save();
+            return displayWithdrawal(withdrawal);
+        },
+        async listWithdrawals(id, now = Date.now()) {
+            const connection = (getData().testConnections || []).find(entry => entry.id === id);
+            if (!active(connection)) return [];
+            return (connection.withdrawals || []).filter(item => item.availableAt <= now)
+                .sort((a, b) => b.availableAt - a.availableAt || a.requestId.localeCompare(b.requestId))
+                .slice(0, 50).map(displayWithdrawal);
+        },
         async connect({ id, expiresAt }, accountId) {
             const data = getData();
             const now = Date.now();
@@ -155,9 +223,18 @@ function createConnectionApi({ secret, nequiOrigin, readJsonBody, sameOrigin, ge
                 await store.connections.removeAccount(account.id);
                 return json(200, { linked: false });
             }
-            if (action !== 'redeem' || req.method !== 'POST') return json(404, { error: 'Opción desconocida' });
+            if (!['redeem', 'withdrawals'].includes(action) || req.method !== 'POST') {
+                return json(404, { error: 'Opción desconocida' });
+            }
             let body;
             try { body = await readJsonBody(req, 1024); } catch { return json(400, { error: 'Solicitud inválida' }); }
+            if (action === 'withdrawals') {
+                const input = parseTestWithdrawal(body);
+                if (!input) return json(400, { error: 'Ingresa un importe de prueba entre USD 1 y USD 1.000.' });
+                const record = await store.connections.scheduleWithdrawal(account.id, input);
+                if (!record) return json(409, { error: 'Vincula el sitio de Nequi en Datos personales o verifica la solicitud de prueba.' });
+                return json(200, { record });
+            }
             const claim = tokens.claim(body?.code);
             if (!claim || !await store.connections.connect(claim, account.id)) {
                 return json(409, { error: 'El código venció, ya se usó o la cuenta ya está conectada.' });
@@ -170,6 +247,7 @@ function createConnectionApi({ secret, nequiOrigin, readJsonBody, sameOrigin, ge
         const id = tokens.device(body?.deviceKey);
         if (!id) return json(401, { error: 'La autorización de este navegador venció. Genera un código nuevo.' });
         if (action === 'device/status') return json(200, { linked: await store.connections.linkedToDevice(id) });
+        if (action === 'device/activity') return json(200, { records: await store.connections.listWithdrawals(id) });
         await store.connections.removeDevice(id);
         return json(200, { linked: false });
     };

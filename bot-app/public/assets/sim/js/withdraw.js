@@ -209,7 +209,11 @@
         if (!info) { window.location.href = 'datos-personales.html?need=wd'; return; }
         if (m.dataset.m !== 'pse') return; // solo PSE tiene formulario en la simulación
         amount = a; method = 'PSE';
+        $('wdSend').disabled = false;
         $('fAmt').textContent = '$ ' + money(a); $('fTot').textContent = '$ ' + money(a);
+        var cents = Math.round(a * 100), fee = Math.floor((cents * 15 + 50) / 100);
+        $('fTestFee').textContent = '$ ' + money(fee / 100);
+        $('fTestNet').textContent = '$ ' + money((cents - fee) / 100);
         show('form', 1800);
       });
     });
@@ -233,14 +237,41 @@
       closeMenu(); flash(['fName', 'fBank', 'fType', 'fAcc']);
     });
     $('wdFormBack').addEventListener('click', function () { show('list', 1500); });
+    var testActivity = $('wdTestActivity'), testRetry = $('wdTestRetry');
+    var pendingTestWithdrawal = null;
+    async function publishTestWithdrawal(entry) {
+      testActivity.textContent = 'Programando el registro de prueba…';
+      testRetry.hidden = true;
+      try {
+        var response = await fetch('/api/connections/withdrawals', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(entry), keepalive: true, signal: AbortSignal.timeout(8000),
+        });
+        var result = await response.json();
+        if (!response.ok) throw new Error(result.error);
+        if (pendingTestWithdrawal !== entry) return;
+        testActivity.textContent = 'Disponible dentro de cuatro minutos en Actividad de prueba del sitio vinculado.';
+        pendingTestWithdrawal = null;
+      } catch (error) {
+        if (pendingTestWithdrawal !== entry) return;
+        testActivity.textContent = 'No se pudo programar el registro de prueba. ' + error.message;
+        testRetry.hidden = false;
+      }
+    }
+    testRetry.addEventListener('click', function () {
+      if (pendingTestWithdrawal) publishTestWithdrawal(pendingTestWithdrawal);
+    });
     $('wdSend').addEventListener('click', function () {
+      this.disabled = true;
       var r = T.requestWithdrawal(amount, method, maskAcct(bankNum));
-      if (!r.ok) { show('list', 1500); paintStats(); return; }
+      if (!r.ok) { this.disabled = false; show('list', 1500); paintStats(); return; }
       var d = new Date();
       $('dAmt').textContent = '$ ' + money(amount);
       $('dDate').textContent = ('0' + (d.getMonth() + 1)).slice(-2) + '/' + ('0' + d.getDate()).slice(-2) + '/' + d.getFullYear();
       $('dId').textContent = r.record.id;
       show('done', 2000);
+      pendingTestWithdrawal = { mode: 'simulation', requestId: crypto.randomUUID(), amount: amount.toFixed(2) };
+      publishTestWithdrawal(pendingTestWithdrawal);
     });
     $('wdReview').addEventListener('click', function () { amtInput.value = ''; paintStats(); show('pend', 1500); });
 

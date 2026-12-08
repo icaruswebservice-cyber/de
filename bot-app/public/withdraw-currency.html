@@ -21,6 +21,7 @@
   <div class="wd-cashier-top"><span></span><span class="wd-ask"><i class="ic ic-amy"></i>Ask Amy</span><button class="wd-xbtn" id="wdClose" aria-label="Cerrar"><svg viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m2.5 2.5 7 7M9.5 2.5l-7 7"/></svg></button></div>
   <h1 class="wd-title" style="margin-left:0">Retirar USD</h1>
   <div class="wd-scroll" id="wdScroll">
+    <p class="wd-note" role="note"><strong>Retiro de prueba. Sin transferencia de dinero.</strong></p>
     <!-- vista 1: monto + método -->
     <div id="wdList">
       <div class="wd-stats">
@@ -42,7 +43,12 @@
     <div id="wdForm" hidden>
       <button class="wd-back" id="wdFormBack" aria-label="Atrás"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#111" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H5M11 5.500 4.500 12 11 18.500"/></svg></button>
       <img class="wd-fpse" src="assets/sim/img/v/pse.png" alt="PSE">
-      <table class="wd-sum"><tr><th>Monto:</th><td id="fAmt">$ 0.00</td></tr><tr><th>Comisión de<br>Procesamiento:</th><td class="fee"><svg viewBox="0 0 16 16" width="16" height="16"><rect x="2" y="6" width="12" height="8.500" rx="1" fill="#f0742f"/><rect x="1.500" y="4" width="13" height="3" rx=".8" fill="#e8334f"/><rect x="7" y="4" width="2" height="10.500" fill="#ffd15c"/><path d="M8 4C6 1.500 4 2.500 5 3.800 5.600 4.500 7.400 4 8 4Zm0 0c2-2.500 4-1.500 3 -.2-.6.700-2.400.2-3 .2Z" fill="#ffd15c"/></svg> Gratis!</td></tr><tr class="tot"><th>Total<br>Debitado USD:</th><td id="fTot">$ 0.00</td></tr></table>
+      <table class="wd-sum">
+        <tr><th>Monto de prueba:</th><td id="fAmt">$ 0.00</td></tr>
+        <tr><th>Descuento simulado (15 %):</th><td id="fTestFee">$ 0.00</td></tr>
+        <tr><th>Neto de prueba en USD:</th><td id="fTestNet">$ 0.00</td></tr>
+        <tr class="tot"><th>Débito simulado en USD:</th><td id="fTot">$ 0.00</td></tr>
+      </table>
       <div class="wd-info"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="#1f2937"/><path d="M8 7v4.200M8 4.700v.2" stroke="#fff" stroke-width="1.500" stroke-linecap="round"/></svg><span>Realiza retiros fácilmente a tu cuenta bancaria.</span></div>
       <div class="wd-warn"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="7.200" fill="#f5a623"/><path d="M8 4.200v4.600M8 10.800v.6" stroke="#fff" stroke-width="1.700" stroke-linecap="round"/></svg><div><p>Tenga en cuenta que los retiros pueden tardar hasta 24 horas.</p><p><b>Antes de enviar la solicitud:</b> Asegúrese de que el número de su cuenta bancaria activa, el tipo de cuenta y el número de identificación coincidan exactamente con los registros de su banco. Los datos incorrectos pueden provocar el rechazo de su retiro.</p></div></div>
       <div class="wd-fields">
@@ -61,10 +67,12 @@
     <!-- vista 3: confirmación -->
     <div id="wdDone" hidden>
       <div class="wd-check" id="wdCheck"><i id="ckHalo"></i><svg viewBox="0 0 80 80" width="80" height="80" fill="none"><circle id="ckFill" cx="40" cy="40" r="19" stroke="#7cd045" stroke-width="38" style="opacity:0"/><circle id="ckRing" cx="40" cy="40" r="38.500" stroke="#7cd045" stroke-width="3" style="stroke-dasharray:0 242"/><path id="ckTick" d="M23 41.500 34 52.500 57.500 28" stroke="#fff" stroke-width="3.200" stroke-linecap="round" stroke-linejoin="round" style="opacity:0"/></svg></div>
-      <h2 class="wd-dt">Confirmación de Solicitud de Retiro de Fondos</h2>
-      <div class="wd-dp"><p><span id="dName"></span><br>Su solicitud de retiro de fondos se ha recibido y será procesada pronto.</p>
+      <h2 class="wd-dt">Confirmación de solicitud de retiro de prueba</h2>
+      <div class="wd-dp"><p><span id="dName"></span><br>La solicitud de prueba quedó registrada en este sitio.</p>
         <table class="wd-dtbl"><tr><th>Id. Cuenta</th><td id="dAcct"></td></tr><tr><th>Método de Retiro de Fondos</th><td><img src="assets/sim/img/v/pse.png" alt="PSE"></td></tr><tr><th>Monto</th><td id="dAmt">$ 0.00</td></tr><tr><th>Fecha de Solicitud</th><td id="dDate"></td></tr><tr><th>ID de rastreo</th><td id="dId"></td></tr></table>
         <p>Usted puede revisar o cancelar su solicitud de retiro de fondos en línea o mediante contactar a nuestros Representantes de Servicio del Cliente.</p></div>
+      <p class="wd-note" id="wdTestActivity" role="status"></p>
+      <button class="wd-review" id="wdTestRetry" type="button" hidden>Reintentar envío a actividad de prueba</button>
       <button class="wd-review" id="wdReview">Revisar los Retiros de Fondos Pendientes</button>
     </div>
     <!-- vista 4: solicitudes de retiro pendientes -->
@@ -81,6 +89,6 @@
   </div>
 </div>
 <div class="wd-loader show" id="wdLoader"><div class="wd-ring"><img src="deriv-d-48.png" alt=""></div></div>
-<script src="assets/sim/js/withdraw.js?v=20261017zr"></script>
+<script src="assets/sim/js/withdraw.js?v=20261208a"></script>
 </body>
 </html>
