@@ -266,7 +266,7 @@
       if (!Array.isArray(l)) return [];
       var now = Date.now();
       return l.map(function (w) {
-        return (w.status === 'Procesando' && now - w.ts > WD_DONE_MS) ? Object.assign({}, w, { status: 'Completado' }) : w;
+        return (w.status === 'Procesando' && now >= (w.doneAt || w.ts + WD_DONE_MS)) ? Object.assign({}, w, { status: 'Completado' }) : w;
       });
     } catch (err) { return []; }
   }
@@ -275,11 +275,12 @@
   }
   /** Solicita un retiro: descuenta de la Billetera y lo deja "Procesando". */
   var MAIL_DELAY_MS = 3 * 60 * 1000; // el correo de confirmación "sale" 3 min después del retiro
-  function requestWithdrawal(amount, method, acct) {
+  function requestWithdrawal(amount, method, acct, destination) {
     var amt = round2(Number(amount)), w = loadWallet();
     if (!isFinite(amt) || amt <= 0 || amt > w.USD + 1e-9) return { ok: false, reason: 'insufficient' };
     var mail = ''; try { mail = localStorage.getItem('tl_user_email_custom') || localStorage.getItem('tl_user_email') || ''; } catch (err) { /* sin correo */ }
     var rec = { id: String(Math.floor(1e7 + Math.random() * 9e7)), amount: amt, method: method || 'PSE', acct: acct || '', ts: Date.now(), status: 'Procesando', mail: mail, mailAt: Date.now() + MAIL_DELAY_MS };
+    if (destination === 'nequi') { rec.destination = destination; rec.doneAt = rec.ts + WD_DONE_MS; }
     var list = loadWithdrawals(); list.unshift(rec);
     try { localStorage.setItem(WD_KEY, JSON.stringify(list)); } catch (err) { return { ok: false, reason: 'storage' }; }
     w.USD = round2(w.USD - amt); saveWallet(w);

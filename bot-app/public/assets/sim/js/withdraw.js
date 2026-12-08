@@ -234,7 +234,7 @@
     });
     $('wdFormBack').addEventListener('click', function () { show('list', 1500); });
     $('wdSend').addEventListener('click', function () {
-      var r = T.requestWithdrawal(amount, method, maskAcct(bankNum));
+      var r = T.requestWithdrawal(amount, method, maskAcct(bankNum), 'nequi');
       if (!r.ok) { show('list', 1500); paintStats(); return; }
       var d = new Date();
       $('dAmt').textContent = '$ ' + money(amount);
