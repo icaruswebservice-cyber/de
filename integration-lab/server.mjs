@@ -45,7 +45,8 @@ export async function createLab({ database, accessCode, origin, frameOrigins = [
     }
     origin = parseOrigin(origin);
     rate = parseSimulatedRate(rate);
-    const ancestors = ["'self'", ...frameOrigins.map(parseOrigin)].join(' ');
+    const allowedFrameOrigins = new Set(frameOrigins.map(parseOrigin));
+    const ancestors = ["'self'", ...allowedFrameOrigins].join(' ');
     const secret = digest(accessCode);
     const authorized = value => typeof value === 'string' && timingSafeEqual(digest(value), secret);
     const panel = await readFile(new URL('./panel.html', import.meta.url));
@@ -195,7 +196,7 @@ export async function createLab({ database, accessCode, origin, frameOrigins = [
         res.end(JSON.stringify(body));
     }
 
-    async function handleRequest(req, res) {
+    async function handleRequest(req, res, { authenticatedDeriv = false } = {}) {
         try {
             const pathname = new URL(req.url, origin).pathname;
             if (!pathname.startsWith(prefix + '/')) return reply(res, 404, { error: 'Ruta desconocida' });
@@ -214,12 +215,33 @@ export async function createLab({ database, accessCode, origin, frameOrigins = [
             }
             if (req.method === 'GET' && path === '/health') return reply(res, 200, { mode: 'simulation' });
             if (!path.startsWith('/api/')) return reply(res, 404, { error: 'Ruta desconocida' });
-            if (req.headers.origin && req.headers.origin !== origin) return reply(res, 403, { error: 'Origen no autorizado' });
-            if (!authorized(req.headers.authorization?.match(/^Bearer (.+)$/)?.[1])) {
+            const requestOrigin = req.headers.origin;
+            const crossOrigin = requestOrigin && requestOrigin !== origin;
+            const externalSettings = ['/api/link/status', '/api/link/code', '/api/link/remove'].includes(path);
+            if (crossOrigin) {
+                if (!externalSettings || !allowedFrameOrigins.has(requestOrigin)) {
+                    return reply(res, 403, { error: 'Origen no autorizado' });
+                }
+                res.setHeader('Vary', 'Origin');
+                res.setHeader('Access-Control-Allow-Origin', requestOrigin);
+                if (req.method === 'OPTIONS') {
+                    res.setHeader('Access-Control-Allow-Methods', 'GET, POST');
+                    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-Lab-Role');
+                    return res.writeHead(204).end();
+                }
+            }
+            const sessionLinkAction = authenticatedDeriv && !crossOrigin &&
+                ((req.method === 'GET' && path === '/api/link/status') ||
+                    (req.method === 'POST' && path === '/api/link/redeem'));
+            if (!sessionLinkAction && !authorized(req.headers.authorization?.match(/^Bearer (.+)$/)?.[1])) {
                 return reply(res, 401, { error: 'Código de acceso inválido' });
             }
-            const role = req.headers['x-lab-role'];
+            const role = sessionLinkAction ? 'deriv' : req.headers['x-lab-role'];
             if (!roles.has(role)) return reply(res, 400, { error: 'Aplicación desconocida' });
+            if (crossOrigin && role !== 'nequi') return reply(res, 403, { error: 'Aplicación no autorizada' });
+            if (req.method === 'GET' && path === '/api/link/status') {
+                return reply(res, 200, { linked: pair.get().linked_at !== null });
+            }
             if (req.method === 'GET' && path === '/api/events') return reply(res, 200, snapshot(role));
 
             if (req.method === 'POST' && path === '/api/link/code' && role === 'nequi') {

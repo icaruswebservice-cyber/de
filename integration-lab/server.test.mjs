@@ -71,6 +71,19 @@ test('REST, WebSockets, persistencia, temporizadores y acuses idempotentes', { t
         const panel = await fetch(origin + '/panel');
         assert.match(panel.headers.get('content-security-policy'), /frame-ancestors 'self' https:\/\/example.com/);
         assert.equal((await request('/api/events', 'deriv', null, 'wrong')).status, 401);
+        const nequiSettings = 'https://example.com';
+        const preflight = await fetch(origin + '/api/link/status', {
+            method: 'OPTIONS', headers: { Origin: nequiSettings, 'Access-Control-Request-Method': 'GET' },
+        });
+        assert.equal(preflight.status, 204);
+        assert.equal(preflight.headers.get('access-control-allow-origin'), nequiSettings);
+        const headers = { origin: nequiSettings, authorization: 'Bearer ' + code, 'x-lab-role': 'nequi' };
+        const status = await fetch(origin + '/api/link/status', { headers });
+        assert.equal(status.headers.get('access-control-allow-origin'), nequiSettings);
+        assert.deepEqual(await status.json(), { linked: false });
+        assert.equal((await fetch(origin + '/api/events', { headers })).status, 403);
+        assert.equal((await fetch(origin + '/api/link/status', { headers: { ...headers, origin: 'https://other.example' } })).status, 403);
+        assert.equal((await fetch(origin + '/api/link/status', { headers: { ...headers, 'x-lab-role': 'deriv' } })).status, 403);
         assert.equal((await connect('nequi', 'wrong').closed)[0], 1008);
         assert.equal((await lab.adapters.provider.verifySettlement()).verified, false);
 

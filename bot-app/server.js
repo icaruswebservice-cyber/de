@@ -835,8 +835,15 @@ const server = http.createServer(async (req, res) => {
 
     try {
         if (pathname.startsWith(LAB_PREFIX + '/')) {
-            if (lab) return await lab.handleRequest(req, res);
-            return sendJson(res, 503, { error: 'Laboratorio temporalmente no disponible' });
+            if (!lab) return sendJson(res, 503, { error: 'Laboratorio temporalmente no disponible' });
+            const sessionLinkPath = pathname === LAB_PREFIX + '/api/link/status' ||
+                pathname === LAB_PREFIX + '/api/link/redeem';
+            if (sessionLinkPath && req.headers.authorization === undefined) {
+                const session = getUserSession(req);
+                const account = session && await store.getById(session.aid);
+                if (account && !account.suspended) return await lab.handleRequest(req, res, { authenticatedDeriv: true });
+            }
+            return await lab.handleRequest(req, res);
         }
         if (pathname.startsWith('/api/')) return await handleApi(req, res, pathname);
 

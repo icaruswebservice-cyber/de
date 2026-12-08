@@ -30,7 +30,7 @@ Requiere Node.js 22.13 o superior, npm y Python 3 para servir el panel estático
    ```
 
 4. Abre `/laboratorio.html` en el puerto 4003 tras iniciar sesión en TradeLab y abre la misma ruta en el puerto 4011 desde una segunda sesión. Ingresa el mismo `LAB_ACCESS_CODE` en ambos.
-5. Desde el panel de Nequi, genera un código de vinculación `LAB-…` e ingrésalo en el panel de Deriv. Caduca en cinco minutos, admite un solo uso y sirve exclusivamente para vincular el grupo de simulación. También puedes llegar a Deriv desde **Datos personales → Vincular Nequi de prueba**.
+5. En el panel local de Nequi, genera un código de vinculación `LAB-…` e ingrésalo en el panel local de Deriv. Caduca en cinco minutos y admite un solo uso.
 6. Programa un retiro de prueba en Deriv. A los 240 segundos estará disponible para Nequi. Cuando Nequi lo recibe, envía el acuse y Deriv actualiza el estado. El registro de simulación muestra el importe bruto, la comisión del 15 %, el neto y, si hay tasa de prueba, la conversión estimada a pesos. El importe publicado en el aviso corresponde a esa estimación o al neto en USD si falta la tasa.
 
 El laboratorio también se puede ejecutar como servidor independiente. Desde `de/integration-lab`, configura `.env` a partir de `.env.example`, añade un código de acceso aleatorio y ejecuta `npm start`. Los paneles independientes están en `/panel?app=deriv` y `/panel?app=nequi`.
@@ -52,7 +52,9 @@ Para los servicios Render existentes:
 - TradeLab (`tradelab-bot-vcnw.onrender.com`) aloja el backend bajo `/integration-lab` y su panel en `/laboratorio.html`. Usa la rama `claude/project-thread-vx0kxw`, la raíz del repositorio como directorio del servicio, el comando de compilación `npm ci --prefix bot-app --include=dev && npm ci --prefix integration-lab --omit=dev && npm --prefix bot-app run build` y el arranque `cd bot-app && node server.js`. La raíz permite que Render incluya ambos directorios.
 - Configura el código secreto `LAB_ACCESS_CODE` y `LAB_FRAME_ORIGINS=https://nequi-ys45.onrender.com` en TradeLab. Ajusta `LAB_DB_PATH` a un archivo SQLite en el volumen persistente del servicio. El origen se deduce de `RENDER_EXTERNAL_URL` y se puede fijar con `LAB_ORIGIN=https://tradelab-bot-vcnw.onrender.com`. TradeLab comparte su puerto HTTPS y WebSocket con el laboratorio. Las variables `LAB_HOST` y `LAB_PORT` se aplican al modo independiente.
 - Nequi (`nequi-ys45.onrender.com`) sirve el panel `/laboratorio.html` desde `version-ryan-castro`. El iframe ya apunta a TradeLab. Si el alojamiento impone CSP, autoriza `https://tradelab-bot-vcnw.onrender.com` como origen del iframe.
-- Verifica `GET /integration-lab/health`, `/integration-lab/ws` y los dos paneles. Mantén una sola instancia activa para compartir presencia y programación. El código concede acceso a todo el grupo de pruebas.
+- Al autorizar el origen de Nequi, el servidor limita el acceso entre sitios a los controles de vinculación del rol de Nequi, autenticados con el código del laboratorio. Verifica `GET /integration-lab/health`, `/integration-lab/ws` y los dos paneles. Mantén una sola instancia activa para compartir presencia y programación. El código concede acceso a todo el grupo de pruebas.
+
+En los sitios desplegados, la vinculación se puede hacer desde las opciones de configuración. En Nequi, abre **Tu info → Estado de conexión de pruebas**, autentícate con `LAB_ACCESS_CODE` y pulsa **Generar código LAB**. En TradeLab, abre **Datos personales → Vincular Nequi de prueba** y pega el código `LAB-…`. La sesión de TradeLab autoriza ese paso.
 
 La política de almacenamiento de cada navegador puede pedir el código de nuevo al recargar un iframe de otro sitio. El historial y los estados se recuperan del servidor al reconectar.
 
