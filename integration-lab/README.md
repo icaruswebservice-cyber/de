@@ -30,7 +30,8 @@ Requiere Node.js 22.13 o superior, npm y Python 3 para servir el panel estático
    ```
 
 4. Abre `/laboratorio.html` en el puerto 4003 tras iniciar sesión en TradeLab y abre la misma ruta en el puerto 4011 desde una segunda sesión. Ingresa el mismo `LAB_ACCESS_CODE` en ambos.
-5. Programa un retiro de prueba en Deriv. A los 240 segundos estará disponible para Nequi. Cuando Nequi lo recibe, envía el acuse y Deriv actualiza el estado.
+5. Desde el panel de Nequi, genera un código de vinculación `LAB-…` e ingrésalo en el panel de Deriv. Caduca en cinco minutos, admite un solo uso y sirve exclusivamente para vincular el grupo de simulación. También puedes llegar a Deriv desde **Datos personales → Vincular Nequi de prueba**.
+6. Programa un retiro de prueba en Deriv. A los 240 segundos estará disponible para Nequi. Cuando Nequi lo recibe, envía el acuse y Deriv actualiza el estado. El registro de simulación muestra el importe bruto, la comisión del 15 %, el neto y, si hay tasa de prueba, la conversión estimada a pesos. El importe publicado en el aviso corresponde a esa estimación o al neto en USD si falta la tasa.
 
 El laboratorio también se puede ejecutar como servidor independiente. Desde `de/integration-lab`, configura `.env` a partir de `.env.example`, añade un código de acceso aleatorio y ejecuta `npm start`. Los paneles independientes están en `/panel?app=deriv` y `/panel?app=nequi`.
 
@@ -43,6 +44,7 @@ El laboratorio también se puede ejecutar como servidor independiente. Desde `de
 | `LAB_ORIGIN` | Origen que utiliza el navegador para el backend, con protocolo y sin ruta. |
 | `LAB_FRAME_ORIGINS` | Orígenes de los dos paneles, separados por comas, sin rutas. Solo esos orígenes y el del propio backend pueden incrustarlo. |
 | `LAB_DB_PATH` | Ruta a SQLite. En despliegue, usa un volumen persistente con permisos de escritura. |
+| `LAB_USD_COP_RATE` | Tasa de prueba opcional en COP por USD. Queda guardada con cada evento nuevo. |
 | `LAB_ACCESS_CODE` | Código compartido de un grupo de pruebas de confianza. Usa un valor aleatorio y consérvalo en la configuración privada del backend. |
 
 Para los servicios Render existentes:
@@ -53,6 +55,14 @@ Para los servicios Render existentes:
 - Verifica `GET /integration-lab/health`, `/integration-lab/ws` y los dos paneles. Mantén una sola instancia activa para compartir presencia y programación. El código concede acceso a todo el grupo de pruebas.
 
 La política de almacenamiento de cada navegador puede pedir el código de nuevo al recargar un iframe de otro sitio. El historial y los estados se recuperan del servidor al reconectar.
+
+## Avisos push de simulación
+
+Genera un par VAPID una vez desde `integration-lab` con `npm exec -- web-push generate-vapid-keys`. En el servicio de TradeLab configura `LAB_VAPID_PUBLIC_KEY`, `LAB_VAPID_PRIVATE_KEY` (secreto) y `LAB_VAPID_SUBJECT` (un contacto propio, por ejemplo en formato `mailto:`). Conserva las claves al actualizar el servicio.
+
+En el panel de Nequi, una vez vinculado, selecciona **Abrir el panel para activar avisos**. En la pestaña nueva, autentícate en el laboratorio y concede permiso desde **Activar avisos push**. El permiso del navegador se concede en esa pestaña. Web Push requiere un navegador compatible y HTTPS en Render. El dispositivo debe mantener habilitados los avisos.
+
+El servidor guarda los avisos pendientes en SQLite cuando vence el temporizador, reintenta los fallos transitorios y retira las suscripciones caducadas. Un aviso abre el detalle de la simulación. Desvincular elimina las suscripciones del grupo.
 
 ## API y adaptadores
 

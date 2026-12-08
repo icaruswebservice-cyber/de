@@ -945,8 +945,9 @@ store
             try {
                 const database = process.env.LAB_DB_PATH;
                 if (!database) throw new Error('Configura LAB_DB_PATH');
-                const { createLab } = await import('../integration-lab/server.mjs');
+                const { createLab, labOptionsFromEnvironment } = await import('../integration-lab/server.mjs');
                 lab = await createLab({
+                    ...labOptionsFromEnvironment(process.env),
                     database,
                     accessCode: process.env.LAB_ACCESS_CODE,
                     origin: process.env.LAB_ORIGIN || process.env.RENDER_EXTERNAL_URL || `http://127.0.0.1:${PORT}`,

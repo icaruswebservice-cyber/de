@@ -46,9 +46,11 @@ test('REST, WebSockets, persistencia, temporizadores y acuses idempotentes', { t
     const origin = `http://127.0.0.1:${port}`;
     const delayMs = 1000;
     const peers = [];
+    const pushes = [];
+    const push = { publicKey: 'test-public-key', async send(subscription, payload) { pushes.push({ subscription, payload }); } };
     let lab;
     async function boot() {
-        lab = await createLab({ database, accessCode: code, origin, delayMs, frameOrigins: ['https://example.com'] });
+        lab = await createLab({ database, accessCode: code, origin, delayMs, frameOrigins: ['https://example.com'], rate: '4000', push });
         await new Promise(resolve => lab.server.listen(port, '127.0.0.1', resolve));
     }
     async function request(path, role, payload, accessCode = code) {
@@ -78,6 +80,22 @@ test('REST, WebSockets, persistencia, temporizadores y acuses idempotentes', { t
         const payload = { mode: 'simulation', requestId: randomUUID(), amount: '12.34' };
         assert.equal((await request('/api/events', 'deriv', { ...payload, mode: 'real' })).status, 400);
         assert.equal((await request('/api/events', 'nequi', payload)).status, 404);
+        assert.equal((await request('/api/events', 'deriv', payload)).status, 409);
+        assert.equal((await request('/api/link/redeem', 'deriv', { code: '123456' })).status, 400);
+        assert.equal((await request('/api/link/code', 'deriv', {})).status, 404);
+        const linkCode = (await request('/api/link/code', 'nequi', {})).body.code;
+        assert.match(linkCode, /^LAB-[A-F0-9]{16}$/);
+        assert.equal((await request('/api/link/redeem', 'deriv', { code: linkCode })).status, 200);
+        assert.equal((await request('/api/link/redeem', 'deriv', { code: linkCode })).status, 409);
+        await deriv.waitFor(message => message.linked);
+        await nequi.waitFor(message => message.linked);
+        const subscription = {
+            endpoint: 'https://fcm.googleapis.com/fcm/send/test-endpoint',
+            keys: { p256dh: 'A'.repeat(87), auth: 'A'.repeat(22) },
+        };
+        assert.equal((await request('/api/push/subscribe', 'nequi', { ...subscription, endpoint: 'https://example.com/send' })).status, 400);
+        assert.equal((await request('/api/push/subscribe', 'nequi', subscription)).status, 200);
+        assert.equal((await request('/api/push/subscribe', 'nequi', subscription)).status, 200);
         const [first, retry] = await Promise.all([
             request('/api/events', 'deriv', payload),
             request('/api/events', 'deriv', payload),
@@ -85,6 +103,10 @@ test('REST, WebSockets, persistencia, temporizadores y acuses idempotentes', { t
         assert.deepEqual([first.status, retry.status].sort(), [200, 201]);
         assert.equal(first.body.id, retry.body.id);
         assert.equal(first.body.amount, '12.34');
+        assert.deepEqual(first.body.estimate, {
+            feeUsd: '1.85', netUsd: '10.49', usdCopRate: '4000', estimatedCop: 41960,
+        });
+        assert.equal(pushes.length, 0);
         assert.equal(Date.parse(first.body.scheduledAt) - Date.parse(first.body.createdAt), delayMs);
         const id = first.body.id;
         assert.equal((await request('/api/events', 'deriv', { ...payload, amount: '13.34' })).status, 409);
@@ -108,6 +130,9 @@ test('REST, WebSockets, persistencia, temporizadores y acuses idempotentes', { t
         const recovered = await receiver.waitFor(message => message.events.length === 2);
         assert.ok(recovered.events.every(event => event.mode === 'simulation' && event.status === 'available'));
         assert.ok(recovered.events.every(event => Date.parse(event.availableAt) >= Date.parse(event.scheduledAt)));
+        assert.ok(recovered.linked);
+        assert.equal(pushes.length, 2);
+        assert.match(pushes.find(item => item.payload.id === id).payload.message, /Recepción simulada: COP 41.960 estimados/);
 
         const receipt = await request(`/api/events/${id}/ack`, 'nequi', {});
         assert.equal(receipt.status, 200);
@@ -116,6 +141,9 @@ test('REST, WebSockets, persistencia, temporizadores y acuses idempotentes', { t
         assert.equal(secondAck.body.receivedAt, receipt.body.receivedAt);
         await sender.waitFor(message => message.events.some(event => event.id === id && event.status === 'received'));
         assert.equal((await request('/api/events', 'deriv')).body.events.length, 2);
+        assert.equal((await request('/api/link/remove', 'nequi', {})).status, 200);
+        await sender.waitFor(message => !message.linked);
+        assert.equal((await request('/api/push/subscribe', 'nequi', subscription)).status, 409);
     } finally {
         for (const peer of peers) peer.disconnect();
         if (lab) await lab.close();

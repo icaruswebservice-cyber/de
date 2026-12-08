@@ -25,6 +25,10 @@ let retry;
 let attempts = 0;
 let connected = false;
 let sending = false;
+let linked = false;
+let pushPublicKey;
+let subscribed = false;
+const embedded = window.top !== window;
 const acknowledging = new Set();
 
 function recall(key) {
@@ -42,7 +46,20 @@ function updateControls() {
     access.hidden = Boolean(code);
     disconnect.hidden = !code;
     withdrawal.hidden = role !== 'deriv' || !code;
-    createButton.disabled = !connected || sending;
+    createButton.disabled = !connected || !linked || sending;
+    get('pairing').hidden = !connected;
+    get('pair-status').textContent = linked
+        ? (role === 'nequi' ? 'Conectado con Deriv (simulación)' : 'Conectado con Nequi (simulación)')
+        : (role === 'nequi' ? 'No conectado con Deriv' : 'No conectado con Nequi');
+    get('redeem-link').hidden = linked || role !== 'deriv';
+    get('issue-link').hidden = linked || role !== 'nequi';
+    get('unlink').hidden = !linked;
+    if (linked || !connected) get('issued-link').textContent = '';
+    const pushAvailable = connected && linked && role === 'nequi' && Boolean(pushPublicKey);
+    get('notifications').hidden = !pushAvailable;
+    get('open-push').hidden = !embedded;
+    get('enable-push').hidden = embedded || subscribed;
+    get('disable-push').hidden = embedded || !subscribed;
     amountInput.readOnly = Boolean(draft);
 }
 
@@ -64,10 +81,20 @@ function render(events) {
     get('empty').hidden = events.length !== 0;
     get('events').replaceChildren(...events.map(event => {
         const item = document.createElement('li');
+        item.id = 'event-' + event.id;
         const heading = document.createElement('strong');
         heading.textContent = 'Simulación · USD ' + event.amount;
         const details = document.createElement('dl');
+        const estimate = event.estimate;
+        const calculation = !estimate ? [] : [
+            ['Comisión simulada (15 %)', 'USD ' + estimate.feeUsd],
+            ['Neto simulado', 'USD ' + estimate.netUsd],
+            ['Tasa de prueba', estimate.usdCopRate ? 'COP ' + estimate.usdCopRate + ' por USD' : 'Sin tasa configurada'],
+            ['Total estimado', estimate.estimatedCop === null ? 'Sin conversión' :
+                'COP ' + new Intl.NumberFormat('es-CO').format(estimate.estimatedCop)],
+        ];
         for (const [label, value] of [
+            ...calculation,
             ['Identificador', event.id], ['Estado', statuses[event.status]],
             ['Creación', formatter.format(new Date(event.createdAt))],
             ['Programación', formatter.format(new Date(event.scheduledAt))],
@@ -82,6 +109,7 @@ function render(events) {
         item.append(heading, details);
         return item;
     }));
+    if (location.hash.startsWith('#event-')) get(location.hash.slice(1))?.scrollIntoView();
 }
 
 async function confirm(event) {
@@ -112,6 +140,12 @@ function connect() {
         const snapshot = JSON.parse(message.data);
         if (snapshot.type !== 'snapshot') return;
         connected = true;
+        if (!snapshot.linked) {
+            subscribed = false;
+            remember('-push', null);
+        }
+        linked = snapshot.linked;
+        pushPublicKey = snapshot.pushPublicKey;
         attempts = 0;
         connection.textContent = `Conectado · Deriv: ${snapshot.presence.deriv} · Nequi: ${snapshot.presence.nequi}`;
         render(snapshot.events);
@@ -136,9 +170,36 @@ function connect() {
     });
 }
 
+async function configurePush(enable) {
+    if (!('Notification' in window && 'serviceWorker' in navigator && 'PushManager' in window)) {
+        throw new Error('Este navegador no admite avisos push en este contexto.');
+    }
+    if (enable && await Notification.requestPermission() !== 'granted') {
+        throw new Error('Permite los avisos en la configuración del navegador.');
+    }
+    await navigator.serviceWorker.register('./push-worker.js');
+    const { pushManager } = await navigator.serviceWorker.ready;
+    let subscription = await pushManager.getSubscription();
+    if (enable) {
+        const encoded = pushPublicKey.replace(/-/g, '+').replace(/_/g, '/');
+        const applicationServerKey = Uint8Array.from(atob(encoded.padEnd(Math.ceil(encoded.length / 4) * 4, '=')), char => char.charCodeAt(0));
+        subscription ??= await pushManager.subscribe({ userVisibleOnly: true, applicationServerKey });
+        await api('./api/push/subscribe', subscription.toJSON());
+    } else if (subscription) {
+        await api('./api/push/unsubscribe', { endpoint: subscription.endpoint });
+        await subscription.unsubscribe();
+    }
+    subscribed = enable;
+    remember('-push', enable ? 'on' : null);
+    updateControls();
+    feedback.textContent = enable ? 'Avisos push de simulación activados en este dispositivo.' : 'Avisos push desactivados.';
+}
+
 if (role === 'deriv' || role === 'nequi') {
     get('title').textContent += role === 'deriv' ? ' · Deriv' : ' · Nequi';
     code = recall('-code') ?? '';
+    subscribed = recall('-push') === 'on';
+    get('open-push').href = new URL('./panel?app=nequi', location.href);
     try { draft = JSON.parse(recall('-draft')); } catch { /* Ignore invalid local data. */ }
     if (draft) amountInput.value = draft.amount;
     updateControls();
@@ -164,9 +225,53 @@ if (role === 'deriv' || role === 'nequi') {
         render([]);
         updateControls();
     });
+    get('issue-link').addEventListener('click', async event => {
+        const button = event.currentTarget;
+        button.disabled = true;
+        try {
+            const result = await api('./api/link/code', {});
+            if (!linked) get('issued-link').textContent = result.code + ' · vence a las ' + formatter.format(new Date(result.expiresAt));
+        } catch (error) {
+            feedback.textContent = error.message;
+        } finally {
+            button.disabled = false;
+        }
+    });
+    get('redeem-link').addEventListener('submit', async event => {
+        event.preventDefault();
+        try {
+            await api('./api/link/redeem', { code: get('link-code').value });
+            get('link-code').value = '';
+            feedback.textContent = 'Paneles de prueba vinculados.';
+        } catch (error) {
+            feedback.textContent = error.message;
+        }
+    });
+    get('unlink').addEventListener('click', async () => {
+        try {
+            await api('./api/link/remove', {});
+            remember('-push', null);
+            feedback.textContent = 'Paneles desvinculados. Avisos desactivados.';
+        } catch (error) {
+            feedback.textContent = error.message;
+        }
+    });
+    for (const enable of [true, false]) {
+        get(enable ? 'enable-push' : 'disable-push').addEventListener('click', async event => {
+            const button = event.currentTarget;
+            button.disabled = true;
+            try {
+                await configurePush(enable);
+            } catch (error) {
+                feedback.textContent = error.message;
+            } finally {
+                button.disabled = false;
+            }
+        });
+    }
     withdrawal.addEventListener('submit', async event => {
         event.preventDefault();
-        if (sending || !connected) return;
+        if (sending || !connected || !linked) return;
         const normalized = amountInput.value.trim().replace(',', '.');
         if (!/^(0|[1-9]\d{0,5})(\.\d{1,2})?$/.test(normalized) || Number(normalized) <= 0) {
             feedback.textContent = 'Ingresa un importe positivo de hasta seis dígitos y dos decimales.';

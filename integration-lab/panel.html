@@ -31,6 +31,24 @@
     <button>Conectar</button>
   </form>
   <button id="disconnect" hidden>Desconectar</button>
+  <section id="pairing" aria-labelledby="pairing-title" hidden>
+    <h2 id="pairing-title">Estado de vinculación de prueba</h2>
+    <p id="pair-status" role="status"></p>
+    <form id="redeem-link" hidden>
+      <label for="link-code">Código de vinculación del laboratorio</label><br>
+      <input id="link-code" required pattern="LAB-[A-F0-9]{16}" placeholder="LAB-…" autocomplete="off" autocapitalize="characters">
+      <button>Vincular panel de prueba</button>
+    </form>
+    <button id="issue-link" hidden>Generar código de vinculación</button>
+    <p id="issued-link" role="status"></p>
+    <button id="unlink" hidden>Desvincular laboratorio</button>
+  </section>
+  <section id="notifications" aria-labelledby="notifications-title" hidden>
+    <h2 id="notifications-title">Avisos de simulación</h2>
+    <a id="open-push" target="_blank" rel="noopener" hidden>Abrir el panel para activar avisos</a>
+    <button id="enable-push" hidden>Activar avisos push</button>
+    <button id="disable-push" hidden>Desactivar avisos push</button>
+  </section>
   <form id="withdrawal" hidden>
     <label for="amount">Importe simulado en USD</label><br>
     <input id="amount" inputmode="decimal" placeholder="25.00" required>
