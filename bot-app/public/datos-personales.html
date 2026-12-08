@@ -62,17 +62,14 @@
         <p id="dpConnectionStatus" class="dp-msg" role="status">Consultando la conexión con Nequi…</p>
       </div>
       <button type="button" id="dpConnectionRemove" class="dp-connection-remove" hidden>Desconectar</button>
-      <details id="dpConnectionSettings" hidden>
-        <summary>Vincular Nequi de prueba</summary>
-        <form id="dpConnectionForm" autocomplete="off">
-          <label class="dp-field" for="dpConnectionCode">
-            <span>Código de conexión</span>
-            <input id="dpConnectionCode" type="text" autocomplete="off" autocapitalize="none"
-                   placeholder="CON-…" required maxlength="65" spellcheck="false">
-          </label>
-          <p class="dp-connection-hint">Se guarda automáticamente al pegar el código completo.</p>
-        </form>
-      </details>
+      <form id="dpConnectionForm" autocomplete="off" hidden>
+        <label class="dp-field" for="dpConnectionCode">
+          <span>Código de conexión</span>
+          <input id="dpConnectionCode" type="text" autocomplete="off" autocapitalize="none"
+                 placeholder="CON-…" required maxlength="65" spellcheck="false">
+        </label>
+        <p class="dp-connection-hint">Pega el código completo generado en Nequi.</p>
+      </form>
     </section>
   </main>
 </div>

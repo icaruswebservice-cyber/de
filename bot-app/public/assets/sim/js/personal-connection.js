@@ -1,4 +1,3 @@
-const settings = document.getElementById('dpConnectionSettings');
 const status = document.getElementById('dpConnectionStatus');
 const form = document.getElementById('dpConnectionForm');
 const input = document.getElementById('dpConnectionCode');
@@ -23,8 +22,8 @@ async function request(action, payload) {
 function showConnection(linked) {
     status.classList.remove('error');
     status.textContent = linked ? 'Conectado' : 'No conectado con Nequi';
-    settings.hidden = linked;
-    if (linked) settings.open = false;
+    form.hidden = linked;
+    if (linked) input.value = '';
     icon.hidden = remove.hidden = !linked;
 }
 
@@ -80,7 +79,10 @@ window.addEventListener('pageshow', event => {
     if (event.persisted) refresh();
 });
 
-refresh();
-setInterval(() => {
+function refreshWhenVisible() {
     if (!document.hidden && !input.value) refresh();
-}, 5000);
+}
+
+document.addEventListener('visibilitychange', refreshWhenVisible);
+refresh();
+setInterval(refreshWhenVisible, 5000);
