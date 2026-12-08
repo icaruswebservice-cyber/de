@@ -824,6 +824,60 @@ async function handleApi(req, res, pathname) {
 // ------------------------------------------------------------------ servidor
 const LAB_PREFIX = '/integration-lab';
 let lab;
+let labFailure = 'not_started';
+
+function readLabEnvironment() {
+    const configPath = process.env.LAB_SECRET_FILE || (IS_RENDER ? '/etc/secrets/tradelab-lab.env' : '');
+    if (!configPath) return process.env;
+
+    try {
+        const values = require('dotenv').parse(fs.readFileSync(configPath));
+        return { ...values, ...process.env };
+    } catch (error) {
+        // Secret Files are optional when LAB_* is supplied through Environment.
+        if (error.code === 'ENOENT' && !process.env.LAB_SECRET_FILE) return process.env;
+        throw error;
+    }
+}
+
+async function startLab() {
+    try {
+        labFailure = 'secret_file_unreadable';
+        const env = readLabEnvironment();
+        labFailure = 'access_code_missing';
+        if (!env.LAB_ACCESS_CODE) {
+            if (IS_RENDER) console.warn('[lab] LAB_ACCESS_CODE no está configurado');
+            return;
+        }
+        labFailure = 'access_code_too_short';
+        if (env.LAB_ACCESS_CODE.length < 16) throw new Error('LAB_ACCESS_CODE debe tener al menos 16 caracteres');
+        labFailure = 'database_path_missing';
+        if (!env.LAB_DB_PATH) throw new Error('Configura LAB_DB_PATH');
+        labFailure = 'dependencies_unavailable';
+        const { createLab, labOptionsFromEnvironment } = await import('../integration-lab/server.mjs');
+        let options;
+        try {
+            options = labOptionsFromEnvironment(env);
+        } catch (_) {
+            console.warn('[lab] Avisos push deshabilitados: revisa las variables LAB_VAPID_*');
+            options = { rate: env.LAB_USD_COP_RATE, push: null };
+        }
+        labFailure = 'startup_failed';
+        lab = await createLab({
+            ...options,
+            database: env.LAB_DB_PATH,
+            accessCode: env.LAB_ACCESS_CODE,
+            origin: env.LAB_ORIGIN || env.RENDER_EXTERNAL_URL || `http://127.0.0.1:${PORT}`,
+            frameOrigins: (env.LAB_FRAME_ORIGINS || '').split(',').map(value => value.trim()).filter(Boolean),
+            prefix: LAB_PREFIX,
+        });
+        server.on('upgrade', lab.handleUpgrade);
+    } catch (error) {
+        const unwritable = ['EACCES', 'EPERM', 'EROFS', 'ENOTDIR', 'EEXIST'].includes(error.code) || error.errcode === 14;
+        if (labFailure === 'startup_failed' && unwritable) labFailure = 'database_unwritable';
+        console.error('[lab] No se pudo iniciar el laboratorio:', labFailure);
+    }
+}
 const server = http.createServer(async (req, res) => {
     let pathname;
     try {
@@ -835,7 +889,11 @@ const server = http.createServer(async (req, res) => {
 
     try {
         if (pathname.startsWith(LAB_PREFIX + '/')) {
-            if (!lab) return sendJson(res, 503, { error: 'Laboratorio temporalmente no disponible' });
+            if (!lab) {
+                const unavailable = { error: 'Laboratorio temporalmente no disponible' };
+                if (pathname === LAB_PREFIX + '/health') unavailable.reason = labFailure;
+                return sendJson(res, 503, unavailable);
+            }
             const sessionLinkPath = pathname === LAB_PREFIX + '/api/link/status' ||
                 pathname === LAB_PREFIX + '/api/link/redeem';
             if (sessionLinkPath && req.headers.authorization === undefined) {
@@ -948,24 +1006,7 @@ const server = http.createServer(async (req, res) => {
 store
     .init()
     .then(async () => {
-        if (process.env.LAB_ACCESS_CODE) {
-            try {
-                const database = process.env.LAB_DB_PATH;
-                if (!database) throw new Error('Configura LAB_DB_PATH');
-                const { createLab, labOptionsFromEnvironment } = await import('../integration-lab/server.mjs');
-                lab = await createLab({
-                    ...labOptionsFromEnvironment(process.env),
-                    database,
-                    accessCode: process.env.LAB_ACCESS_CODE,
-                    origin: process.env.LAB_ORIGIN || process.env.RENDER_EXTERNAL_URL || `http://127.0.0.1:${PORT}`,
-                    frameOrigins: (process.env.LAB_FRAME_ORIGINS || '').split(',').map(value => value.trim()).filter(Boolean),
-                    prefix: LAB_PREFIX,
-                });
-                server.on('upgrade', lab.handleUpgrade);
-            } catch (error) {
-                console.error('[lab] No se pudo iniciar el laboratorio:', error.message);
-            }
-        }
+        await startLab();
         server.listen(PORT, () => {
             console.log(`[server] TradeLab protegido en http://localhost:${PORT}`);
             console.log(`[server] Login: /login   ·   Admin: /admin   ·   Base de datos: ${store.kind}`);
