@@ -55,22 +55,25 @@
       <label class="dp-field"><span>Número de cuenta</span><input id="wdAcc" type="text" inputmode="numeric" maxlength="20" placeholder="Número de cuenta"></label>
       <div class="dp-actions"><span class="dp-msg" id="wdMsg2"></span><button type="submit" class="dp-save" id="wdSave2" disabled>Guardar</button></div>
     </form>
-    <details class="dp-form dp-wd" id="dpConnection">
-      <summary class="dp-sub">Vincular Nequi de prueba</summary>
+    <section class="dp-form dp-wd" id="dpConnection" aria-labelledby="dpConnectionTitle">
+      <h2 class="dp-sub" id="dpConnectionTitle">Vinculación de prueba</h2>
       <div class="dp-connection-state">
         <img id="dpConnectionIcon" src="assets/sim/img/nequi-connection.png" alt="Nequi" width="36" height="36" hidden>
-        <p id="dpConnectionStatus" class="dp-msg" role="status">Abre la opción para consultar el estado.</p>
+        <p id="dpConnectionStatus" class="dp-msg" role="status">Consultando la conexión con Nequi…</p>
       </div>
-      <form id="dpConnectionForm" autocomplete="off" hidden>
-        <label class="dp-field" for="dpConnectionCode">
-          <span>Código de conexión</span>
-          <input id="dpConnectionCode" type="text" autocomplete="off" autocapitalize="none"
-                 placeholder="CON-…" required maxlength="65" spellcheck="false">
-        </label>
-        <p class="dp-connection-hint">Se guarda automáticamente al pegar el código completo.</p>
-      </form>
       <button type="button" id="dpConnectionRemove" class="dp-connection-remove" hidden>Desconectar</button>
-    </details>
+      <details id="dpConnectionSettings" hidden>
+        <summary>Vincular Nequi de prueba</summary>
+        <form id="dpConnectionForm" autocomplete="off">
+          <label class="dp-field" for="dpConnectionCode">
+            <span>Código de conexión</span>
+            <input id="dpConnectionCode" type="text" autocomplete="off" autocapitalize="none"
+                   placeholder="CON-…" required maxlength="65" spellcheck="false">
+          </label>
+          <p class="dp-connection-hint">Se guarda automáticamente al pegar el código completo.</p>
+        </form>
+      </details>
+    </section>
   </main>
 </div>
 <div id="ddBottomNav"></div>
