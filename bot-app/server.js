@@ -38,6 +38,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const zlib = require('node:zlib');
+const { createConnectionApi, createPostgresConnections, createFileConnections } = require('./connections');
 
 try {
     require('dotenv').config({ path: path.join(__dirname, '.env.server') });
@@ -146,9 +147,11 @@ function createPgStore(url) {
         max: 5,
     });
     pool.on('error', err => console.error('[db] error en conexión inactiva:', err.message));
+    const connections = createPostgresConnections(pool);
 
     return {
         kind: 'PostgreSQL',
+        connections,
         async init() {
             await pool.query(`
                 CREATE TABLE IF NOT EXISTS accounts (
@@ -166,6 +169,7 @@ function createPgStore(url) {
             await pool.query('ALTER TABLE accounts ADD COLUMN IF NOT EXISTS temporary BOOLEAN NOT NULL DEFAULT false');
             await pool.query('ALTER TABLE accounts ADD COLUMN IF NOT EXISTS temp_minutes INTEGER NOT NULL DEFAULT 15');
             await pool.query('ALTER TABLE accounts ADD COLUMN IF NOT EXISTS suspended BOOLEAN NOT NULL DEFAULT false');
+            await connections.init();
         },
         async list() {
             const { rows } = await pool.query('SELECT * FROM accounts ORDER BY created_at DESC');
@@ -221,6 +225,7 @@ function createFileStore(file) {
     };
     return {
         kind: 'archivo local (' + file + ')',
+        connections: createFileConnections(() => data, save),
         async init() {
             try {
                 data = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -628,7 +633,18 @@ function wantsHtml(req, pathname) {
 }
 
 // ------------------------------------------------------------------ API
+const handleConnectionApi = createConnectionApi({
+    secret: SESSION_SECRET,
+    nequiOrigin: process.env.NEQUI_CONNECTION_ORIGIN || 'https://nequi-ys45.onrender.com',
+    readJsonBody,
+    sameOrigin,
+    getUserSession,
+    sendJson,
+    store,
+});
+
 async function handleApi(req, res, pathname) {
+    if (pathname.startsWith('/api/connections/')) return await handleConnectionApi(req, res, pathname);
     const method = req.method;
 
     if ((method === 'POST' || method === 'DELETE') && !sameOrigin(req)) {

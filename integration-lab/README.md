@@ -57,7 +57,7 @@ Para los servicios Render existentes:
 
 Si `/integration-lab/health` devuelve 503, el campo `reason` indica el ajuste pendiente. Por ejemplo, `access_code_missing` indica que falta el código, `database_path_missing` que falta `LAB_DB_PATH`, `database_unwritable` que SQLite no puede escribir en la ruta y `dependencies_unavailable` que el paquete del laboratorio no se pudo cargar. La respuesta de salud no incluye valores de configuración. Si las claves VAPID no son válidas, TradeLab registra un aviso y mantiene disponible la vinculación.
 
-En los sitios desplegados, la vinculación se puede hacer desde las opciones de configuración. En Nequi, abre **Tu info → Estado de conexión de pruebas**, autentícate con `LAB_ACCESS_CODE` y pulsa **Generar código LAB**. En TradeLab, abre **Datos personales → Vincular Nequi de prueba** y pega el código `LAB-…`. La sesión de TradeLab autoriza ese paso.
+La vinculación desde **Tu info** y **Datos personales** usa la [conexión directa de TradeLab](../README.md#conexión-de-prueba-con-el-sitio-de-nequi). Se configura con la base de datos habitual de TradeLab, de forma independiente al laboratorio.
 
 La política de almacenamiento de cada navegador puede pedir el código de nuevo al recargar un iframe de otro sitio. El historial y los estados se recuperan del servidor al reconectar.
 

@@ -39,6 +39,14 @@ npm run build
 npm start        # http://localhost:4003  (admin local: admin123)
 ```
 
+## Conexión de prueba con el sitio de Nequi
+
+1. En Nequi abre **Tu info → Estado de conexión de pruebas** y pulsa **Generar código**. Copia el código `CON-…` antes de que venzan cinco minutos.
+2. Inicia sesión en TradeLab, abre **Datos personales → Vincular Nequi de prueba** y pega el código. El estado aparece en cada sitio después de canjearlo.
+3. Para cerrar la conexión, pulsa **Desvincular** desde cualquiera de los sitios. El código anterior admite un solo canje.
+
+La vinculación funciona con la sesión y la base de datos habituales de TradeLab. En Render, el backend autoriza el origen `https://nequi-ys45.onrender.com` por defecto. Para probar con otro origen, configura `NEQUI_CONNECTION_ORIGIN` en TradeLab y el origen de TradeLab en `nequi/conexion-pruebas.js`. La base guarda el vínculo y el navegador de Nequi conserva una clave dedicada para consultar o cerrar ese vínculo. Entre ambos sitios solo circulan el código, la clave del navegador y el estado de la conexión.
+
 ## Desplegar en Render
 
 Ver `bot-app/DEPLOY.md`.

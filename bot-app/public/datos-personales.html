@@ -55,17 +55,18 @@
       <label class="dp-field"><span>Número de cuenta</span><input id="wdAcc" type="text" inputmode="numeric" maxlength="20" placeholder="Número de cuenta"></label>
       <div class="dp-actions"><span class="dp-msg" id="wdMsg2"></span><button type="submit" class="dp-save" id="wdSave2" disabled>Guardar</button></div>
     </form>
-    <details class="dp-form dp-wd" id="dpLabLink">
+    <details class="dp-form dp-wd" id="dpConnection">
       <summary>Vincular Nequi de prueba</summary>
-      <p id="dpLabStatus" role="status">Abre la opción para consultar el estado.</p>
-      <form id="dpLabForm" autocomplete="off" hidden>
-        <label class="dp-field" for="dpLabCode">
-          <span>Código LAB de vinculación</span>
-          <input id="dpLabCode" type="text" autocomplete="off" autocapitalize="characters"
-                 placeholder="LAB-…" required pattern="LAB-[A-F0-9]{16}">
+      <p id="dpConnectionStatus" role="status">Abre la opción para consultar el estado.</p>
+      <form id="dpConnectionForm" autocomplete="off" hidden>
+        <label class="dp-field" for="dpConnectionCode">
+          <span>Código de conexión</span>
+          <input id="dpConnectionCode" type="text" autocomplete="off" autocapitalize="none"
+                 placeholder="CON-…" required maxlength="65" spellcheck="false">
         </label>
         <button type="submit" class="dp-save">Vincular</button>
       </form>
+      <button type="button" id="dpConnectionRemove" class="dp-save" hidden>Desvincular</button>
       <p>Genera el código en Nequi, en Tu info → Estado de conexión de pruebas.</p>
     </details>
   </main>
@@ -147,6 +148,6 @@
     });
   })();
 </script>
-<script type="module" src="/assets/sim/js/personal-lab-link.js"></script>
+<script type="module" src="/assets/sim/js/personal-connection.js"></script>
 </body>
 </html>
