@@ -49,7 +49,9 @@ La vinculación funciona con la sesión y la base de datos habituales de TradeLa
 
 ### Actividad de retiros de prueba
 
-Con los sitios vinculados, cada solicitud simulada de retiro por el formulario de Nequi programa un registro en **Tu info → Estado de conexión de pruebas → Actividad de prueba**. TradeLab guarda el importe en centavos de USD, calcula el descuento fijo del 15 % y publica el registro al cumplirse cuatro minutos desde la aceptación de la solicitud por el servidor. El registro muestra la solicitud y la hora de disponibilidad en `America/Bogota`. Los reenvíos de la misma solicitud conservan el importe y la hora originales.
+Con los sitios vinculados, cada retiro simulado aparece de inmediato como **Pendiente** en **Tu info → Estado de conexión de pruebas → Actividad de prueba**. El plazo de cuatro minutos se cuenta desde que TradeLab registra la solicitud. El detalle muestra la hora de solicitud y la disponibilidad programada en `America/Bogota`.
+
+TradeLab aplica un descuento del 15 % al importe en USD y guarda la tasa de prueba junto con la solicitud. Por defecto usa `4000` COP por USD. Puedes cambiarla para solicitudes futuras con `TEST_USD_COP_RATE` en el servicio de TradeLab. El neto en pesos es una estimación de prueba. Los reenvíos conservan el importe, la tasa y la hora originales. Los registros anteriores a este cambio conservan sus datos en USD.
 
 
 ## Desplegar en Render

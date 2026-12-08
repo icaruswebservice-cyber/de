@@ -238,10 +238,34 @@
     });
     $('wdFormBack').addEventListener('click', function () { show('list', 1500); });
     var testActivity = $('wdTestActivity'), testRetry = $('wdTestRetry');
-    var pendingTestWithdrawal = null;
+    var testCountdown = $('wdTestCountdown'), testEstimate = $('wdTestEstimate');
+    var pendingTestWithdrawal = null, clockTimer;
+    function showTestTiming(record, serverTime) {
+      var elapsed = performance.now(), arrivesAt = Date.parse(record.availableAt);
+      testActivity.textContent = 'Pendiente en Actividad de prueba del sitio vinculado.';
+      if (record.estimatedCop != null) {
+        testEstimate.textContent = 'Neto estimado: COP ' + new Intl.NumberFormat('es-CO').format(record.estimatedCop);
+        testEstimate.hidden = false;
+      }
+      function tick() {
+        var seconds = Math.max(0, Math.ceil((arrivesAt - serverTime - performance.now() + elapsed) / 1000));
+        if (!seconds) {
+          clearInterval(clockTimer);
+          testActivity.textContent = 'Disponible en Actividad de prueba del sitio vinculado.';
+          testCountdown.hidden = true;
+          return;
+        }
+        testCountdown.textContent = String(Math.floor(seconds / 60)).padStart(2, '0') + ':' +
+          String(seconds % 60).padStart(2, '0') + ' para que el registro de prueba esté disponible.';
+        testCountdown.hidden = false;
+      }
+      clockTimer = setInterval(tick, 1000);
+      tick();
+    }
     async function publishTestWithdrawal(entry) {
+      clearInterval(clockTimer);
       testActivity.textContent = 'Programando el registro de prueba…';
-      testRetry.hidden = true;
+      testRetry.hidden = testCountdown.hidden = testEstimate.hidden = true;
       try {
         var response = await fetch('/api/connections/withdrawals', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -250,7 +274,7 @@
         var result = await response.json();
         if (!response.ok) throw new Error(result.error);
         if (pendingTestWithdrawal !== entry) return;
-        testActivity.textContent = 'Disponible dentro de cuatro minutos en Actividad de prueba del sitio vinculado.';
+        showTestTiming(result.record, result.serverTime ?? Date.now());
         pendingTestWithdrawal = null;
       } catch (error) {
         if (pendingTestWithdrawal !== entry) return;
