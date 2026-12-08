@@ -1,0 +1,15 @@
+{
+  "name": "integration-lab",
+  "private": true,
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "type": "module",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "ws": "8.23.1"
+  }
+}

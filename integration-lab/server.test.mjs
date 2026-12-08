@@ -1,0 +1,124 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { once } from 'node:events';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { test } from 'node:test';
+import WebSocket from 'ws';
+import { createLab } from './server.mjs';
+
+const code = 'integration-test-access-code';
+
+async function portForTest() {
+    const reservation = createServer().listen(0, '127.0.0.1');
+    await once(reservation, 'listening');
+    const { port } = reservation.address();
+    await new Promise(resolve => reservation.close(resolve));
+    return port;
+}
+
+function client(origin, role, accessCode = code) {
+    const socket = new WebSocket(origin.replace('http', 'ws') + '/ws', { origin });
+    const messages = [];
+    socket.on('open', () => socket.send(JSON.stringify({ role, code: accessCode })));
+    socket.on('message', data => messages.push(JSON.parse(data)));
+    return {
+        disconnect: () => socket.terminate(),
+        closed: once(socket, 'close'),
+        async waitFor(predicate) {
+            for (let attempt = 0; attempt < 250; attempt++) {
+                const found = messages.findLast(predicate);
+                if (found) return found;
+                await sleep(10);
+            }
+            assert.fail('No se recibió el estado esperado por WebSocket');
+        },
+    };
+}
+
+test('REST, WebSockets, persistencia, temporizadores y acuses idempotentes', { timeout: 10_000 }, async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'integration-lab-test-'));
+    const database = join(directory, 'lab.sqlite');
+    const port = await portForTest();
+    const origin = `http://127.0.0.1:${port}`;
+    const delayMs = 1000;
+    const peers = [];
+    let lab;
+    async function boot() {
+        lab = await createLab({ database, accessCode: code, origin, delayMs, frameOrigins: ['https://example.com'] });
+        await new Promise(resolve => lab.server.listen(port, '127.0.0.1', resolve));
+    }
+    async function request(path, role, payload, accessCode = code) {
+        const response = await fetch(origin + path, {
+            method: payload ? 'POST' : 'GET',
+            headers: { authorization: 'Bearer ' + accessCode, 'x-lab-role': role, 'content-type': 'application/json' },
+            body: payload ? JSON.stringify(payload) : undefined,
+        });
+        return { status: response.status, body: await response.json() };
+    }
+    function connect(role, accessCode) {
+        const peer = client(origin, role, accessCode);
+        peers.push(peer);
+        return peer;
+    }
+    try {
+        await boot();
+        const panel = await fetch(origin + '/panel');
+        assert.match(panel.headers.get('content-security-policy'), /frame-ancestors 'self' https:\/\/example.com/);
+        assert.equal((await request('/api/events', 'deriv', null, 'wrong')).status, 401);
+        assert.equal((await connect('nequi', 'wrong').closed)[0], 1008);
+        assert.equal((await lab.adapters.provider.verifySettlement()).verified, false);
+
+        const deriv = connect('deriv');
+        const nequi = connect('nequi');
+        await deriv.waitFor(message => message.presence.deriv === 1 && message.presence.nequi === 1);
+        const payload = { mode: 'simulation', requestId: randomUUID(), amount: '12.34' };
+        assert.equal((await request('/api/events', 'deriv', { ...payload, mode: 'real' })).status, 400);
+        assert.equal((await request('/api/events', 'nequi', payload)).status, 404);
+        const [first, retry] = await Promise.all([
+            request('/api/events', 'deriv', payload),
+            request('/api/events', 'deriv', payload),
+        ]);
+        assert.deepEqual([first.status, retry.status].sort(), [200, 201]);
+        assert.equal(first.body.id, retry.body.id);
+        assert.equal(first.body.amount, '12.34');
+        assert.equal(Date.parse(first.body.scheduledAt) - Date.parse(first.body.createdAt), delayMs);
+        const id = first.body.id;
+        assert.equal((await request('/api/events', 'deriv', { ...payload, amount: '13.34' })).status, 409);
+        await deriv.waitFor(message => message.events.some(event => event.id === id && event.status === 'pending'));
+        assert.deepEqual((await request('/api/events', 'nequi')).body.events, []);
+        assert.equal((await request(`/api/events/${id}/ack`, 'nequi', {})).status, 404);
+
+        await sleep(70);
+        const later = (await request('/api/events', 'deriv', { ...payload, requestId: randomUUID() })).body;
+        assert.ok(later.scheduledAt > first.body.scheduledAt);
+        nequi.disconnect();
+        await deriv.waitFor(message => message.presence.nequi === 0);
+        await lab.close();
+        lab = undefined;
+
+        // Both deadlines elapse while the server and both browsers are offline.
+        await sleep(delayMs);
+        await boot();
+        const receiver = connect('nequi');
+        const sender = connect('deriv');
+        const recovered = await receiver.waitFor(message => message.events.length === 2);
+        assert.ok(recovered.events.every(event => event.mode === 'simulation' && event.status === 'available'));
+        assert.ok(recovered.events.every(event => Date.parse(event.availableAt) >= Date.parse(event.scheduledAt)));
+
+        const receipt = await request(`/api/events/${id}/ack`, 'nequi', {});
+        assert.equal(receipt.status, 200);
+        assert.equal(receipt.body.status, 'received');
+        const secondAck = await request(`/api/events/${id}/ack`, 'nequi', {});
+        assert.equal(secondAck.body.receivedAt, receipt.body.receivedAt);
+        await sender.waitFor(message => message.events.some(event => event.id === id && event.status === 'received'));
+        assert.equal((await request('/api/events', 'deriv')).body.events.length, 2);
+    } finally {
+        for (const peer of peers) peer.disconnect();
+        if (lab) await lab.close();
+        await rm(directory, { recursive: true, force: true });
+    }
+});
