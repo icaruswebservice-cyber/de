@@ -3,24 +3,39 @@ const form = document.getElementById('dpConnectionForm');
 const input = document.getElementById('dpConnectionCode');
 const icon = document.getElementById('dpConnectionIcon');
 const remove = document.getElementById('dpConnectionRemove');
+const retry = document.getElementById('dpConnectionRetry');
 const fullCode = /^CON-[A-Za-z0-9_-]{16}\.[a-z0-9]{1,10}\.[A-Za-z0-9_-]{22}$/;
 let changing = false;
+let refreshing = false;
 let refreshVersion = 0;
 
 async function request(action, payload) {
-    const response = await fetch('/api/connections/' + action, {
-        method: payload ? 'POST' : 'GET',
-        headers: payload ? { 'Content-Type': 'application/json' } : {},
-        body: payload ? JSON.stringify(payload) : undefined,
-        signal: AbortSignal.timeout(8000),
-    });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error);
-    return result;
+    const controller = new AbortController();
+    const deadline = setTimeout(() => controller.abort(), 8000);
+    try {
+        const response = await fetch('/api/connections/' + action, {
+            method: payload ? 'POST' : 'GET',
+            headers: payload ? { 'Content-Type': 'application/json' } : {},
+            body: payload ? JSON.stringify(payload) : undefined,
+            cache: 'no-store',
+            signal: controller.signal,
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error);
+        return result;
+    } catch (error) {
+        if (error.name === 'AbortError' || error instanceof TypeError || error instanceof SyntaxError) {
+            throw new Error('No se pudo consultar la conexión. Inténtalo de nuevo.');
+        }
+        throw error;
+    } finally {
+        clearTimeout(deadline);
+    }
 }
 
 function showConnection(linked) {
     status.classList.remove('error');
+    retry.hidden = true;
     status.textContent = linked ? 'Conectado' : 'No conectado con Nequi';
     form.hidden = linked;
     if (linked) input.value = '';
@@ -33,13 +48,19 @@ function showError(error) {
 }
 
 async function refresh() {
-    if (changing) return;
+    if (changing || refreshing) return;
+    refreshing = retry.disabled = true;
     const version = ++refreshVersion;
     try {
         const { linked } = await request('status');
         if (version === refreshVersion) showConnection(linked);
     } catch (error) {
-        if (version === refreshVersion) showError(error);
+        if (version === refreshVersion) {
+            showError(error);
+            retry.hidden = false;
+        }
+    } finally {
+        refreshing = retry.disabled = false;
     }
 }
 
@@ -74,6 +95,7 @@ form.addEventListener('submit', event => {
     redeem();
 });
 remove.addEventListener('click', () => change(() => request('remove', {})));
+retry.addEventListener('click', refresh);
 
 window.addEventListener('pageshow', event => {
     if (event.persisted) refresh();
