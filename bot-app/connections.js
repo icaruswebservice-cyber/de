@@ -4,6 +4,7 @@ const { createHmac, randomBytes, timingSafeEqual } = require('node:crypto');
 
 const CODE_TTL_MS = 5 * 60_000;
 const WITHDRAWAL_DELAY_MS = 4 * 60_000;
+const ACTIVITY_PAGE_SIZE = 50;
 const PREFIX = '/api/connections/';
 const BROWSER_ACTIONS = new Set(['device/code', 'device/status', 'device/remove', 'device/activity']);
 
@@ -31,6 +32,21 @@ function displayWithdrawal({ requestId, amountCents, requestedAt, availableAt, u
     return { reference: 'PRUEBA-' + requestId, currency: 'USD', grossCents: amountCents,
         feeCents, netCents, usdCopRate: usdCopRate ? Number(usdCopRate) : null, estimatedCop,
         requestedAt: new Date(requestedAt).toISOString(), availableAt: new Date(availableAt).toISOString() };
+}
+
+function activityCursor(value) {
+    if (typeof value !== 'string') return null;
+    const match = /^(\d{1,15}):([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/.exec(value);
+    return match ? { availableAt: Number(match[1]), requestId: match[2] } : null;
+}
+
+function activityPage(rows) {
+    const page = rows.slice(0, ACTIVITY_PAGE_SIZE);
+    const last = page.at(-1);
+    return {
+        records: page.map(displayWithdrawal),
+        nextCursor: rows.length > ACTIVITY_PAGE_SIZE ? `${new Date(last.availableAt).getTime()}:${last.requestId}` : null,
+    };
 }
 
 function createConnectionTokens(secret) {
@@ -110,16 +126,17 @@ function createPostgresConnections(pool) {
             `, [accountId, requestId, amountCents, new Date(now), new Date(now + WITHDRAWAL_DELAY_MS), usdCopRate]);
             return rows[0] ? displayWithdrawal(rows[0]) : null;
         },
-        async listWithdrawals(id) {
+        async listWithdrawals(id, before) {
             const { rows } = await pool.query(`
                 SELECT w.request_id AS "requestId", w.amount_cents AS "amountCents",
                        w.requested_at AS "requestedAt", w.available_at AS "availableAt", w.usd_cop_rate::text AS "usdCopRate"
                 FROM test_connection_withdrawals w JOIN test_connections c ON c.id = w.connection_id
                 JOIN accounts a ON a.id = c.account_id
                 WHERE c.id = $1 AND c.revoked_at IS NULL AND NOT a.suspended
-                ORDER BY w.available_at DESC, w.request_id LIMIT 50
-            `, [id]);
-            return rows.map(displayWithdrawal);
+                  AND ($2::timestamptz IS NULL OR w.available_at < $2 OR (w.available_at = $2 AND w.request_id > $3::uuid))
+                ORDER BY w.available_at DESC, w.request_id LIMIT $4
+            `, [id, before ? new Date(before.availableAt) : null, before?.requestId ?? null, ACTIVITY_PAGE_SIZE + 1]);
+            return activityPage(rows);
         },
         async connect({ id, expiresAt }, accountId) {
             // Keep revoked codes until expiry so an unlinked code cannot be redeemed again.
@@ -166,12 +183,13 @@ function createFileConnections(getData, save) {
             save();
             return displayWithdrawal(withdrawal);
         },
-        async listWithdrawals(id) {
+        async listWithdrawals(id, before) {
             const connection = (getData().testConnections || []).find(entry => entry.id === id);
-            if (!active(connection)) return [];
-            return (connection.withdrawals || []).slice()
-                .sort((a, b) => b.availableAt - a.availableAt || a.requestId.localeCompare(b.requestId))
-                .slice(0, 50).map(displayWithdrawal);
+            if (!active(connection)) return activityPage([]);
+            const rows = (connection.withdrawals || []).filter(item => !before || item.availableAt < before.availableAt ||
+                (item.availableAt === before.availableAt && item.requestId > before.requestId));
+            rows.sort((a, b) => b.availableAt - a.availableAt || a.requestId.localeCompare(b.requestId));
+            return activityPage(rows);
         },
         async connect({ id, expiresAt }, accountId) {
             const data = getData();
@@ -261,8 +279,10 @@ function createConnectionApi({ secret, nequiOrigin, readJsonBody, sameOrigin, ge
         if (!id) return json(401, { error: 'La autorización de este navegador venció. Genera un código nuevo.' });
         if (action === 'device/status') return json(200, { linked: await store.connections.linkedToDevice(id) });
         if (action === 'device/activity') {
-            const records = await store.connections.listWithdrawals(id);
-            return json(200, { records, serverTime: Date.now() });
+            const before = activityCursor(body?.before);
+            if (body?.before != null && !before) return json(400, { error: 'Referencia de historial inválida.' });
+            const page = await store.connections.listWithdrawals(id, before);
+            return json(200, { ...page, serverTime: Date.now() });
         }
         await store.connections.removeDevice(id);
         return json(200, { linked: false });
