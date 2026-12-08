@@ -211,9 +211,6 @@
         amount = a; method = 'PSE';
         $('wdSend').disabled = false;
         $('fAmt').textContent = '$ ' + money(a); $('fTot').textContent = '$ ' + money(a);
-        var cents = Math.round(a * 100), fee = Math.floor((cents * 15 + 50) / 100);
-        $('fTestFee').textContent = '$ ' + money(fee / 100);
-        $('fTestNet').textContent = '$ ' + money((cents - fee) / 100);
         show('form', 1800);
       });
     });
@@ -238,48 +235,24 @@
     });
     $('wdFormBack').addEventListener('click', function () { show('list', 1500); });
     var testActivity = $('wdTestActivity'), testRetry = $('wdTestRetry');
-    var testCountdown = $('wdTestCountdown'), testEstimate = $('wdTestEstimate');
-    var pendingTestWithdrawal = null, clockTimer;
-    function showTestTiming(record, serverTime) {
-      var elapsed = performance.now(), arrivesAt = Date.parse(record.availableAt);
-      testActivity.textContent = 'Pendiente en Actividad de prueba del sitio vinculado.';
-      if (record.estimatedCop != null) {
-        testEstimate.textContent = 'Neto estimado: COP ' + new Intl.NumberFormat('es-CO').format(record.estimatedCop);
-        testEstimate.hidden = false;
-      }
-      function tick() {
-        var seconds = Math.max(0, Math.ceil((arrivesAt - serverTime - performance.now() + elapsed) / 1000));
-        if (!seconds) {
-          clearInterval(clockTimer);
-          testActivity.textContent = 'Disponible en Actividad de prueba del sitio vinculado.';
-          testCountdown.hidden = true;
-          return;
-        }
-        testCountdown.textContent = String(Math.floor(seconds / 60)).padStart(2, '0') + ':' +
-          String(seconds % 60).padStart(2, '0') + ' para que el registro de prueba esté disponible.';
-        testCountdown.hidden = false;
-      }
-      clockTimer = setInterval(tick, 1000);
-      tick();
-    }
+    var pendingTestWithdrawal = null;
     async function publishTestWithdrawal(entry) {
-      clearInterval(clockTimer);
-      testActivity.textContent = 'Programando el registro de prueba…';
-      testRetry.hidden = testCountdown.hidden = testEstimate.hidden = true;
+      testActivity.hidden = testRetry.hidden = true;
+      var controller = new AbortController();
+      var deadline = setTimeout(function () { controller.abort(); }, 8000);
       try {
         var response = await fetch('/api/connections/withdrawals', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(entry), keepalive: true, signal: AbortSignal.timeout(8000),
+          body: JSON.stringify(entry), keepalive: true, signal: controller.signal,
         });
-        var result = await response.json();
-        if (!response.ok) throw new Error(result.error);
+        if (!response.ok) throw new Error('Envío rechazado');
+        if (pendingTestWithdrawal === entry) pendingTestWithdrawal = null;
+      } catch (_) {
         if (pendingTestWithdrawal !== entry) return;
-        showTestTiming(result.record, result.serverTime ?? Date.now());
-        pendingTestWithdrawal = null;
-      } catch (error) {
-        if (pendingTestWithdrawal !== entry) return;
-        testActivity.textContent = 'No se pudo programar el registro de prueba. ' + error.message;
-        testRetry.hidden = false;
+        testActivity.textContent = 'No se pudo enviar el registro al sitio vinculado.';
+        testActivity.hidden = testRetry.hidden = false;
+      } finally {
+        clearTimeout(deadline);
       }
     }
     testRetry.addEventListener('click', function () {
