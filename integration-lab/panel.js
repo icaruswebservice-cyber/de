@@ -30,6 +30,22 @@ let pushPublicKey;
 let subscribed = false;
 const embedded = window.top !== window;
 const acknowledging = new Set();
+let movementParentOrigin;
+let movementEvents = [];
+
+function publishMovements() {
+    if (!movementParentOrigin || !movementEvents.length) return;
+    window.parent.postMessage({ type: 'lab-movements', events: movementEvents }, movementParentOrigin);
+}
+
+if (role === 'nequi' && embedded) {
+    // The server's frame-ancestors policy limits which sites can embed the panel.
+    window.addEventListener('message', event => {
+        if (event.source !== window.parent || !/^https?:\/\//.test(event.origin) || event.data?.type !== 'lab-movements:subscribe') return;
+        movementParentOrigin = event.origin;
+        publishMovements();
+    });
+}
 
 function recall(key) {
     try { return sessionStorage.getItem(storageKey + key); } catch { return null; }
@@ -151,6 +167,15 @@ function connect() {
         render(snapshot.events);
         updateControls();
         if (role === 'nequi') {
+            movementEvents = snapshot.events
+                .filter(event => event.mode === 'simulation' && ['available', 'received'].includes(event.status))
+                .map(event => ({
+                    id: event.id,
+                    createdAt: event.createdAt,
+                    amount: event.estimate.estimatedCop ?? Number(event.estimate.netUsd),
+                    currency: event.estimate.estimatedCop === null ? 'USD' : 'COP',
+                }));
+            publishMovements();
             for (const event of snapshot.events) if (event.status === 'available') confirm(event);
         }
     });
@@ -158,6 +183,7 @@ function connect() {
         if (socket !== current) return;
         socket = undefined;
         connected = false;
+        movementEvents = [];
         if (event.code === 1008) {
             code = '';
             remember('-code', null);
@@ -220,6 +246,7 @@ if (role === 'deriv' || role === 'nequi') {
         clearTimeout(retry);
         code = '';
         connected = false;
+        movementEvents = [];
         remember('-code', null);
         connection.textContent = 'Desconectado';
         render([]);

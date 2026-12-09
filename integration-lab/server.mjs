@@ -121,7 +121,7 @@ export async function createLab({ database, accessCode, origin, frameOrigins = [
     function present(row) {
         return {
             id: row.id, mode: row.mode, amount: row.amount, currency: 'USD',
-            estimate: row.estimate_json ? JSON.parse(row.estimate_json) : null,
+            estimate: row.estimate_json ? JSON.parse(row.estimate_json) : estimateSimulatedWithdrawal(row.amount, null),
             createdAt: new Date(row.created_at).toISOString(),
             scheduledAt: new Date(row.scheduled_at).toISOString(),
             availableAt: row.available_at === null ? null : new Date(row.available_at).toISOString(),
