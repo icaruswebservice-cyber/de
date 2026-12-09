@@ -28,9 +28,12 @@ function buildEditor(request, modal, onFinish) {
     const { message, value = '', kind = 'text', action = 'input', commit } = request;
     const editing = action === 'input';
     const mobileInput = editing && modal;
+    const botResult = request.variant === 'bot-result';
     const form = element('form', 'tl-editor-card');
     if (mobileInput) form.classList.add('tl-editor-card--mobile-input');
-    const title = element('strong', 'tl-editor-title', mobileInput ? 'bot.deriv.me says' : request.title || 'Editar valor');
+    if (botResult) form.classList.add('tl-editor-card--bot-result');
+    const titleText = mobileInput ? 'bot.deriv.me says' : botResult ? 'bot.deriv.me dice' : request.title || 'Editar valor';
+    const title = element('strong', 'tl-editor-title', titleText);
     title.id = 'tl-editor-title-' + ++editorId;
     form.append(title);
     form.setAttribute('aria-labelledby', title.id);
@@ -101,7 +104,9 @@ export function requestEditor(request) {
     const { signal, action = 'input' } = request;
     if (signal?.aborted) return Promise.resolve(null);
     const host = document.getElementById('tl-builder-editor');
-    const modal = usesMobileEditor() && typeof HTMLDialogElement.prototype.showModal === 'function';
+    // El resultado del bot sale siempre como ventana (móvil y PC), igual que el aviso nativo.
+    const modal = (usesMobileEditor() || request.variant === 'bot-result') &&
+        typeof HTMLDialogElement.prototype.showModal === 'function';
     if (activeEditor?.signal && !activeEditor.closing && !signal) {
         activeEditor.control.focus();
         return Promise.resolve(null);

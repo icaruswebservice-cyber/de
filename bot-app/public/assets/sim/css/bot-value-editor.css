@@ -120,3 +120,34 @@
 .tl-editor-inline .tl-editor-title { display: none; }
 .tl-editor-inline .tl-editor-input { flex: 1 1 140px; max-width: 380px; }
 .tl-editor-builder-status { font: 600 13px/1.4 system-ui; margin: 0; color: var(--text-general, inherit); }
+
+/* Resultado del bot: mismo cuadro gris del aviso "bot.deriv.me dice", igual en móvil y PC. */
+.tl-editor-dialog:has(.tl-editor-card--bot-result) {
+    width: min(calc(100% - 40px), 440px);
+    border-radius: 14px;
+    box-shadow: 0 4px 16px rgb(0 0 0 / 50%);
+}
+.tl-editor-dialog:has(.tl-editor-card--bot-result)::backdrop { background: rgb(0 0 0 / 25%); }
+.tl-editor-card--bot-result {
+    gap: 0;
+    min-height: 160px;
+    padding: 32px 20px 20px;
+    border-color: #3a3a3c;
+    border-radius: 14px;
+    background: #4e4d51;
+    color: #fff;
+    font-family: Arial, Helvetica, sans-serif;
+    color-scheme: dark;
+}
+.tl-editor-card--bot-result .tl-editor-title { margin-bottom: 14px; font-size: 19px; font-weight: 700; }
+.tl-editor-card--bot-result .tl-editor-message { margin-bottom: 20px; font-size: 14px; color: #d1d1d6; }
+.tl-editor-card--bot-result .tl-editor-actions button {
+    min-width: 48px;
+    min-height: 34px;
+    padding: 6px 10px;
+    border-radius: 0;
+    background: transparent;
+    color: #0a84ff;
+    font: 600 15px Arial, Helvetica, sans-serif;
+}
+.tl-editor-card--bot-result .tl-editor-actions button:focus { outline: none; }

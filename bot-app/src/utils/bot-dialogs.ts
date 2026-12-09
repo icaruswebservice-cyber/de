@@ -12,6 +12,7 @@ function getPrintPosition() {
 export function showBotAlert(message: unknown, signal: AbortSignal) {
     return requestEditor({
         action: 'notice',
+        variant: 'bot-result',
         title: 'Resultado del bot',
         message: message === undefined ? '' : String(message),
         position: getPrintPosition(),
