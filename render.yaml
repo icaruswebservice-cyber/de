@@ -17,11 +17,10 @@ services:
     name: tradelab-bot
     runtime: node
     plan: free
-    rootDir: bot-app
     # --include=dev: con NODE_ENV=production npm omite las devDependencies
     # (rsbuild es devDependency; sin esto la build falla con "rsbuild: not found").
-    buildCommand: npm install --include=dev && npm run build
-    startCommand: node server.js
+    buildCommand: npm ci --prefix bot-app --include=dev && npm ci --prefix integration-lab --omit=dev && npm --prefix bot-app run build
+    startCommand: cd bot-app && node server.js
     envVars:
       - key: NODE_VERSION
         value: 22

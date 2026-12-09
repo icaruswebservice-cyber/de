@@ -369,6 +369,9 @@ const AppWrapper = observer(() => {
     return (
         <React.Fragment>
             <div className='main'>
+                <div id='tl-builder-editor'>
+                    <p className='tl-editor-builder-status' role='status' />
+                </div>
                 <div
                     className={classNames('main__container', {
                         'main__container--active': active_tour && active_tab === DASHBOARD && !isDesktop,

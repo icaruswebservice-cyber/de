@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Laboratorio de integración</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; background: #f5f7fb; color: #192238; margin: 0; }
+  main { max-width: 54rem; padding: clamp(1rem, 4vw, 2rem); margin: auto; }
+  h1 { margin: 0; line-height: 1.2; }
+  section, form, li { background: white; border: 1px solid #d5deee; border-radius: .65rem; padding: 1rem; margin: 1rem 0; }
+  [hidden] { display: none !important; }
+  input, button { font: inherit; padding: .45rem .7rem; margin: .25rem 0; }
+  button { background: #234aad; color: white; border: 1px solid #234aad; border-radius: .35rem; cursor: pointer; }
+  button:disabled { opacity: .65; cursor: default; }
+  ul { padding: 0; list-style: none; }
+  li { overflow-wrap: anywhere; }
+  dl { display: grid; grid-template-columns: minmax(6rem, auto) 1fr; gap: .15rem 1rem; margin: .5rem 0 0; }
+  dd { margin: 0; }
+</style>
+<script type="module" src="./panel.js"></script>
+</head>
+<body>
+<main>
+  <h1 id="title">Laboratorio de integración</h1>
+  <p>Simulación. Los datos de este panel son exclusivos de las pruebas de sincronización.</p>
+  <p id="connection" role="status">Desconectado</p>
+  <form id="access">
+    <label for="code">Código del laboratorio</label><br>
+    <input id="code" type="password" required minlength="16" autocomplete="off">
+    <button>Conectar</button>
+  </form>
+  <button id="disconnect" hidden>Desconectar</button>
+  <section id="pairing" aria-labelledby="pairing-title" hidden>
+    <h2 id="pairing-title">Estado de vinculación de prueba</h2>
+    <p id="pair-status" role="status"></p>
+    <form id="redeem-link" hidden>
+      <label for="link-code">Código de vinculación del laboratorio</label><br>
+      <input id="link-code" required pattern="LAB-[A-F0-9]{16}" placeholder="LAB-…" autocomplete="off" autocapitalize="characters">
+      <button>Vincular panel de prueba</button>
+    </form>
+    <button id="issue-link" hidden>Generar código de vinculación</button>
+    <p id="issued-link" role="status"></p>
+    <button id="unlink" hidden>Desvincular laboratorio</button>
+  </section>
+  <section id="notifications" aria-labelledby="notifications-title" hidden>
+    <h2 id="notifications-title">Avisos de simulación</h2>
+    <a id="open-push" target="_blank" rel="noopener" hidden>Abrir el panel para activar avisos</a>
+    <button id="enable-push" hidden>Activar avisos push</button>
+    <button id="disable-push" hidden>Desactivar avisos push</button>
+  </section>
+  <form id="withdrawal" hidden>
+    <label for="amount">Importe simulado en USD</label><br>
+    <input id="amount" inputmode="decimal" placeholder="25.00" required>
+    <button>Programar retiro de prueba</button>
+  </form>
+  <p id="feedback" role="status"></p>
+  <section aria-labelledby="history">
+    <h2 id="history">Eventos de simulación</h2>
+    <p>Horas de Bogotá · Hasta 100 eventos por vista</p>
+    <p id="empty">Todavía no hay eventos disponibles.</p>
+    <ul id="events"></ul>
+  </section>
+</main>
+</body>
+</html>

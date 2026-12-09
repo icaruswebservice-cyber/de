@@ -136,7 +136,7 @@
         '<div class="balance-manager-feedback" id="ppWinFb"></div></div>' +
       '<div class="balance-manager-card"><div class="balance-manager-header"><span class="balance-manager-name">Resultado del bot (móvil)</span></div>' +
         '<label class="pp-radio"><input type="radio" name="ppBotAlert" id="ppBotAlertCenter"><span>En el centro (actual)</span></label>' +
-        '<label class="pp-radio"><input type="radio" name="ppBotAlert" id="ppBotAlertTop"><span>Arriba — como el aviso de Chrome (&ldquo;bot.deriv.me says&rdquo;)</span></label>' +
+        '<label class="pp-radio"><input type="radio" name="ppBotAlert" id="ppBotAlertTop"><span>En la parte superior</span></label>' +
         '<div class="balance-manager-feedback" id="ppBotAlertFb"></div></div>' +
       row('Demo', 'Cuenta Demo', 'USD', 'Monto en USD') + row('Virtual', 'Cuenta Real', 'USD (sim)', 'Monto virtual');
   }

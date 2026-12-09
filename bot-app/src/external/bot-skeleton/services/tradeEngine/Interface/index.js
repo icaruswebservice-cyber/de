@@ -16,15 +16,7 @@ const sleep = (observer, arg = 1) => {
     );
 };
 
-const isDesktopScreen = () => {
-    try {
-        return window.matchMedia('(min-width: 1280px)').matches;
-    } catch (e) {
-        return false;
-    }
-};
-
-const Interface = $scope => {
+const Interface = ($scope, editorSignal) => {
     const tradeEngine = new TradeEngine($scope);
     const { observer } = $scope;
     const getInterface = () => {
@@ -34,15 +26,8 @@ const Interface = $scope => {
             getTicksInterface: getTicksInterface(tradeEngine),
             watch: (...args) => tradeEngine.watch(...args),
             sleep: (...args) => sleep(observer, ...args),
-            // Modal personalizado con el nombre real de la app
-            // ("Deriv Bot dice:") — no un dominio inventado. Ver
-            // utils/bot-dialogs.ts.
-            // Computador (≥1280px, mismo corte que useDevice().isDesktop):
-            // mensaje nativo predeterminado del navegador, como el Deriv Bot
-            // original. Celular/tablet: se mantiene el modal personalizado.
-            alert: (...args) =>
-                isDesktopScreen() ? Promise.resolve(window.alert(...args)) : showBotAlert(...args),
-            prompt: (...args) => showBotPrompt(...args),
+            alert: message => showBotAlert(message, editorSignal),
+            prompt: (message, kind) => showBotPrompt(message, kind, editorSignal),
             console: {
                 log(...args) {
                     // eslint-disable-next-line no-console

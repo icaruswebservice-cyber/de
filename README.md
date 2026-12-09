@@ -39,6 +39,21 @@ npm run build
 npm start        # http://localhost:4003  (admin local: admin123)
 ```
 
+## Conexión de prueba con el sitio de Nequi
+
+1. En Nequi abre **Tu info → Estado de conexión de pruebas** y pulsa **Generar código**. Copia el código `CON-…` antes de que venzan cinco minutos.
+2. Inicia sesión en TradeLab, abre **Datos personales → Vincular Nequi de prueba** y pega el código. El estado aparece en cada sitio después de canjearlo.
+3. Para cerrar la conexión, pulsa **Desvincular** desde cualquiera de los sitios. El código anterior admite un solo canje.
+
+La vinculación funciona con la sesión y la base de datos habituales de TradeLab. En Render, el backend autoriza el origen `https://nequi-ys45.onrender.com` por defecto. Para probar con otro origen, configura `NEQUI_CONNECTION_ORIGIN` en TradeLab y el origen de TradeLab en `nequi/conexion-pruebas.js`. La base guarda el vínculo y el navegador de Nequi conserva una clave dedicada para consultar o cerrar ese vínculo. Entre ambos sitios solo circulan el código, la clave del navegador y el estado de la conexión.
+
+### Actividad de retiros de prueba
+
+Con los sitios vinculados, cada retiro simulado aparece de inmediato como **Pendiente** en **Tu info → Estado de conexión de pruebas → Actividad de prueba**. El plazo de cuatro minutos se cuenta desde que TradeLab registra la solicitud. El detalle muestra la hora de solicitud y la disponibilidad programada en `America/Bogota`.
+
+TradeLab aplica un descuento del 15 % al importe en USD y guarda la tasa de prueba junto con la solicitud. Por defecto usa `4000` COP por USD. Puedes cambiarla para solicitudes futuras con `TEST_USD_COP_RATE` en el servicio de TradeLab. El neto en pesos es una estimación de prueba. Los reenvíos conservan el importe, la tasa y la hora originales. Los registros anteriores a este cambio conservan sus datos en USD.
+
+
 ## Desplegar en Render
 
 Ver `bot-app/DEPLOY.md`.

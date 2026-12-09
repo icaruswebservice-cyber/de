@@ -1,0 +1,153 @@
+.tl-editor-dialog {
+    border: 0;
+    padding: 0;
+    width: min(calc(100% - 32px), 400px);
+    max-width: none;
+    max-height: calc(100dvh - 32px);
+    overflow: auto;
+    background: transparent;
+}
+.tl-editor-dialog[data-position='top'] { margin-block: max(16px, env(safe-area-inset-top)) auto; }
+.tl-editor-dialog::backdrop { background: rgb(22 16 33 / 50%); }
+
+.tl-editor-card {
+    display: grid;
+    gap: 10px;
+    box-sizing: border-box;
+    padding: 22px;
+    width: 100%;
+    margin: 0;
+    border: 1px solid #cec0e7;
+    border-radius: 28px;
+    background: #faf6ff;
+    color: #1d1725;
+    font: 400 15px/1.4 Roboto, system-ui, sans-serif;
+    text-align: start;
+    overflow-wrap: anywhere;
+}
+.tl-editor-title { font-size: 19px; font-weight: 650; line-height: 1.2; }
+.tl-editor-message { margin: 0; white-space: pre-wrap; }
+.tl-editor-input {
+    box-sizing: border-box;
+    min-width: 0;
+    width: 100%;
+    min-height: 44px;
+    padding: 8px 12px;
+    border: 1px solid #514762;
+    border-radius: 8px;
+    background: #f1eaf8;
+    color: inherit;
+    font: inherit;
+    font-size: 16px;
+}
+.tl-editor-input:focus-visible { outline: 2px solid #6549a6; outline-offset: 1px; }
+.tl-editor-input[aria-invalid='true'] { border-color: #bd3555; }
+.tl-editor-error { margin: 0; color: #bd3555; font-size: 13px; font-weight: 650; }
+.tl-editor-error:empty, .tl-editor-builder-status:empty,
+#tl-builder-editor:not(:has(.tl-editor-inline, .tl-editor-builder-status:not(:empty))) { display: none; }
+.tl-editor-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+}
+.tl-editor-actions button {
+    min-height: 44px;
+    padding: 7px 14px;
+    cursor: pointer;
+    font: 650 14px/1.25 system-ui, sans-serif;
+    border: 0;
+    border-radius: 24px;
+}
+.tl-editor-accept { color: #fff; background: #6549a6; }
+.tl-editor-cancel { color: #514762; background: transparent; }
+.tl-editor-dialog:has(.tl-editor-card--mobile-input) {
+    width: min(calc(100% - 40px), 400px);
+    border-radius: 14px;
+    box-shadow: 0 8px 24px rgb(0 0 0 / 40%);
+}
+.tl-editor-dialog:has(.tl-editor-card--mobile-input)::backdrop { background: rgb(0 0 0 / 66%); }
+.tl-editor-card--mobile-input {
+    gap: 12px;
+    padding: 32px 20px 24px;
+    border-color: #3a393d;
+    border-radius: 14px;
+    background: #4a494e;
+    color: #fff;
+    color-scheme: dark;
+}
+.tl-editor-card--mobile-input .tl-editor-title { font-size: 19px; font-weight: 700; }
+.tl-editor-card--mobile-input .tl-editor-message { margin-top: 4px; color: #d2d1d5; }
+.tl-editor-card--mobile-input .tl-editor-input {
+    min-height: 36px;
+    padding: 4px 0;
+    border: 0;
+    border-bottom: 1px solid #b1afb5;
+    border-radius: 0;
+    background: transparent;
+}
+.tl-editor-card--mobile-input .tl-editor-input:focus {
+    border-bottom: 2px solid #80b8ff;
+    outline: none;
+}
+.tl-editor-card--mobile-input .tl-editor-input::selection { background: #2072bd; color: #fff; }
+.tl-editor-card--mobile-input .tl-editor-input[aria-invalid='true'] { border-color: #ffb4bb; }
+.tl-editor-card--mobile-input .tl-editor-error { color: #ffb4bb; }
+.tl-editor-card--mobile-input .tl-editor-actions { margin-top: 4px; }
+.tl-editor-card--mobile-input .tl-editor-actions button {
+    background: transparent;
+    color: #2899ff;
+    font-size: 15px;
+    font-weight: 700;
+    min-width: 44px;
+}
+.tl-editor-card--mobile-input .tl-editor-actions button:focus-visible { outline: 2px solid #80b8ff; }
+
+#tl-builder-editor {
+    flex: 0 0 auto;
+    padding: 6px 12px;
+    max-height: 46vh;
+    overflow: auto;
+}
+.tl-editor-inline .tl-editor-card {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    padding: 8px 12px;
+    gap: 8px 12px;
+    border-radius: 12px;
+}
+.tl-editor-inline .tl-editor-title { display: none; }
+.tl-editor-inline .tl-editor-input { flex: 1 1 140px; max-width: 380px; }
+.tl-editor-builder-status { font: 600 13px/1.4 system-ui; margin: 0; color: var(--text-general, inherit); }
+
+/* Resultado del bot: mismo cuadro gris del aviso "bot.deriv.me dice", igual en móvil y PC. */
+.tl-editor-dialog:has(.tl-editor-card--bot-result) {
+    width: min(calc(100% - 40px), 440px);
+    border-radius: 14px;
+    box-shadow: 0 4px 16px rgb(0 0 0 / 50%);
+}
+.tl-editor-dialog:has(.tl-editor-card--bot-result)::backdrop { background: rgb(0 0 0 / 25%); }
+.tl-editor-card--bot-result {
+    gap: 0;
+    min-height: 160px;
+    padding: 32px 20px 20px;
+    border-color: #3a3a3c;
+    border-radius: 14px;
+    background: #4e4d51;
+    color: #fff;
+    font-family: Arial, Helvetica, sans-serif;
+    color-scheme: dark;
+}
+.tl-editor-card--bot-result .tl-editor-title { margin-bottom: 14px; font-size: 19px; font-weight: 700; }
+.tl-editor-card--bot-result .tl-editor-message { margin-bottom: 20px; font-size: 14px; color: #d1d1d6; }
+.tl-editor-card--bot-result .tl-editor-actions button {
+    min-width: 48px;
+    min-height: 34px;
+    padding: 6px 10px;
+    border-radius: 0;
+    background: transparent;
+    color: #0a84ff;
+    font: 600 15px Arial, Helvetica, sans-serif;
+}
+.tl-editor-card--bot-result .tl-editor-actions button:focus { outline: none; }

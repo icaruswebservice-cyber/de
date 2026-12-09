@@ -188,6 +188,8 @@ describe('Recovery mixin', () => {
         expect(loadRecoveryState('OTHER').consecutive_losses).toBe(2);
     });
 
+});
+
 describe('Matches: stake fijo', () => {
     it('aunque la recuperación esté activa y haya 20 pérdidas, Matches no se gestiona y avisa en el Journal', async () => {
         const { notify } = require('../../utils/broadcast');

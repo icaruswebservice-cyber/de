@@ -7,7 +7,6 @@ window.Blockly.Blocks.procedures_defnoreturn = {
         this.arguments = [];
         this.argument_var_models = [];
         this.is_adding = false;
-        this.timeout_id;
         this.jsonInit(this.definition());
 
         if (window.Blockly.Msg.PROCEDURES_DEFNORETURN_COMMENT) {
@@ -107,36 +106,31 @@ window.Blockly.Blocks.procedures_defnoreturn = {
         }
 
         this.is_adding = true;
-        clearTimeout(this.timeout_id);
+        const promptMessage = localize('Specify a parameter name:');
+        window.Blockly.dialog.prompt(promptMessage, '', paramName => {
+            this.is_adding = false;
+            if (!paramName || this.isDisposed()) return;
 
-        // Wrap in setTimeout so block doesn't stick to mouse (window.Blockly.Events.END_DRAG event isn't blocked).
-        this.timeout_id = setTimeout(() => {
-            const promptMessage = localize('Specify a parameter name:');
-            window.Blockly.dialog.prompt(promptMessage, '', paramName => {
-                if (paramName) {
-                    const variable = window.Blockly.Variables.getOrCreateVariablePackage(
-                        this.workspace,
-                        null,
-                        paramName,
-                        ''
-                    );
-                    if (variable) {
-                        this.arguments.push(paramName);
-                        this.argument_var_models.push(variable);
+            const variable = window.Blockly.Variables.getOrCreateVariablePackage(
+                this.workspace,
+                null,
+                paramName,
+                ''
+            );
+            if (!variable) return;
 
-                        const paramField = this.getField('PARAMS');
-                        paramField.setText(`${localize('with: ')} ${this.arguments.join(', ')}`);
+            this.arguments.push(paramName);
+            this.argument_var_models.push(variable);
 
-                        this.getProcedureCallers().forEach(block => {
-                            block.setProcedureParameters(this.arguments);
-                            block.initSvg();
-                            block.renderEfficiently();
-                        });
-                    }
-                }
-                this.is_adding = false;
+            const paramField = this.getField('PARAMS');
+            paramField.setText(`${localize('with: ')} ${this.arguments.join(', ')}`);
+
+            this.getProcedureCallers().forEach(block => {
+                block.setProcedureParameters(this.arguments);
+                block.initSvg();
+                block.renderEfficiently();
             });
-        }, 0);
+        });
     },
     /**
      * Add or remove the statement block from this function definition.

@@ -4,16 +4,8 @@ import { emptyTextValidator, modifyContextMenu } from '../../utils';
 window.Blockly.Blocks.text_prompt_ext = {
     init() {
         this.jsonInit(this.definition());
-        const typeField = this.getField('TYPE');
-        typeField.setValidator(value => {
-            if (value === 'TEXT') {
-                this.setOutput(true, 'String');
-            } else if (value === 'NUMBER') {
-                this.setOutput(true, 'Number');
-            }
-            this.initSvg();
-            this.renderEfficiently();
-            return undefined;
+        this.getField('TYPE').setValidator(value => {
+            this.setOutput(true, value === 'NUMBER' ? 'Number' : 'String');
         });
     },
     customContextMenu(menu) {
@@ -39,8 +31,7 @@ window.Blockly.Blocks.text_prompt_ext = {
                     name: 'TEXT',
                 },
             ],
-            output:
-                typeof this.getFieldValue === 'function' && this.getFieldValue('TYPE') === 'TEXT' ? 'String' : 'Number',
+            output: 'String',
             outputShape: window.Blockly.OUTPUT_SHAPE_ROUND,
             colour: window.Blockly.Colours.Special3.colour,
             colourSecondary: window.Blockly.Colours.Special3.colourSecondary,
@@ -53,7 +44,7 @@ window.Blockly.Blocks.text_prompt_ext = {
         return {
             display_name: localize('Request an input'),
             description: localize(
-                'This block displays a dialog box that uses a customised message to prompt for an input. The input can be either a string of text or a number and can be assigned to a variable. When the dialog box is displayed, your strategy is paused and will only resume after you enter a response and click "OK".'
+                'This block asks for text or a number and pauses the strategy until you accept or cancel.'
             ),
         };
     },
@@ -64,28 +55,17 @@ window.Blockly.Blocks.text_prompt_ext = {
     },
 };
 
-window.Blockly.JavaScript.javascriptGenerator.forBlock.text_prompt_ext = block => {
-    let msg, code;
+const generator = window.Blockly.JavaScript.javascriptGenerator;
 
-    if (block.getField('TEXT')) {
-        // Internal message
-        // eslint-disable-next-line no-underscore-dangle
-        msg = window.Blockly.JavaScript.javascriptGenerator.quote_(block.getFieldValue('TEXT'));
-    } else {
-        // External message
-        msg =
-            window.Blockly.JavaScript.javascriptGenerator.valueToCode(
-                block,
-                'TEXT',
-                window.Blockly.JavaScript.javascriptGenerator.ORDER_NONE
-            ) || "''";
-    }
+function generatePrompt(block, numericConversion) {
+    const msg = block.getField('TEXT')
+        ? generator.quote_(block.getFieldValue('TEXT'))
+        : generator.valueToCode(block, 'TEXT', generator.ORDER_NONE) || "''";
+    const numeric = block.getFieldValue('TYPE') === 'NUMBER';
+    const request = `BinaryBotPrivateInput(${msg}, ${numeric ? "'decimal'" : "'text'"})`;
+    return [numeric ? `${numericConversion}(${request})` : request, generator.ORDER_FUNCTION_CALL];
+}
 
-    if (block.getFieldValue('TYPE') === 'NUMBER') {
-        code = `parseFloat(window.prompt(${msg}))`;
-    } else {
-        code = `window.prompt(${msg})`;
-    }
-
-    return [code, window.Blockly.JavaScript.javascriptGenerator.ORDER_FUNCTION_CALL];
-};
+generator.forBlock.text_prompt_ext = block => generatePrompt(block, 'parseFloat');
+// Older XML can use the built-in block with an embedded message field.
+generator.forBlock.text_prompt = block => generatePrompt(block, 'Number');

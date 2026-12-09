@@ -36,7 +36,8 @@ const timeMachineEnabled = bot => botInitialized(bot) && bot.tradeEngine.options
 // TODO chek beforState & duringState & startState
 const Interpreter = () => {
     let $scope = createScope();
-    let bot = Interface($scope);
+    let editorController = new AbortController();
+    let bot = Interface($scope, editorController.signal);
     let interpreter = {};
     let onFinish;
 
@@ -46,7 +47,8 @@ const Interpreter = () => {
 
     function init() {
         $scope = createScope();
-        bot = Interface($scope);
+        editorController = new AbortController();
+        bot = Interface($scope, editorController.signal);
         interpreter = {};
         onFinish = () => {};
     }
@@ -77,10 +79,12 @@ const Interpreter = () => {
 
             func(...function_args.map(arg => js_interpreter.pseudoToNative(arg)))
                 .then(rv => {
+                    if (js_interpreter !== interpreter) return;
                     callback(js_interpreter.nativeToPseudo(rv));
                     loop();
                 })
                 .catch(e => {
+                    if (js_interpreter !== interpreter) return;
                     // e.error for errors get from API, e for code errors
                     $scope.observer.emit('Error', e.error || e);
                 });
@@ -100,11 +104,9 @@ const Interpreter = () => {
         const ticks_interface = getTicksInterface;
 
         js_interpreter.setProperty(scope, 'console', js_interpreter.nativeToPseudo(custom_console));
-        // alert/prompt now show a custom in-page modal (see utils/bot-dialogs.ts)
-        // instead of the native browser dialog, so they must be wired up as async
-        // (like sleep below) to keep pausing the strategy until dismissed.
+        // Host callbacks resume the paused interpreter with the accepted value or null.
         js_interpreter.setProperty(scope, 'alert', createAsync(js_interpreter, alert));
-        js_interpreter.setProperty(scope, 'prompt', createAsync(js_interpreter, prompt));
+        js_interpreter.setProperty(scope, 'BinaryBotPrivateInput', createAsync(js_interpreter, prompt));
         js_interpreter.setProperty(
             scope,
             'getPurchaseReference',
@@ -206,6 +208,7 @@ const Interpreter = () => {
         return new Promise((resolve, reject) => {
             try {
                 $scope.stopped = true;
+                editorController.abort();
                 $scope.is_error_triggered = false;
                 globalObserver.emit('bot.stop');
                 const { ticksService } = $scope;
