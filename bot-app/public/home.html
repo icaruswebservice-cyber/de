@@ -317,7 +317,17 @@
           <input type="radio" name="botAlertStyle" id="botAlertTop" value="top">
           <span style="font-size:0.875rem;">En la parte superior</span>
         </label>
+        <label for="botAlertTitle" style="display:block; font-size:0.8125rem; font-weight:600; margin:0.75rem 0 0.375rem;">Título de la ventana</label>
+        <input type="text" class="balance-input" id="botAlertTitle" data-tl-text="tradelab-bot-alert-title" data-tl-fb="botAlertFeedback" maxlength="80" placeholder="bot.deriv.me dice">
+        <label for="botAlertButton" style="display:block; font-size:0.8125rem; font-weight:600; margin:0 0 0.375rem;">Texto del botón</label>
+        <input type="text" class="balance-input" id="botAlertButton" data-tl-text="tradelab-bot-alert-button" data-tl-fb="botAlertFeedback" maxlength="30" placeholder="Aceptar">
         <div class="balance-manager-feedback" id="botAlertFeedback"></div>
+      </div>
+      <div class="balance-manager-card">
+        <div class="balance-manager-header"><span class="balance-manager-name">Ventana "change value" (móvil)</span></div>
+        <label for="changeValueTitle" style="display:block; font-size:0.8125rem; font-weight:600; margin:0 0 0.375rem;">Título de la ventana</label>
+        <input type="text" class="balance-input" id="changeValueTitle" data-tl-text="tradelab-change-value-title" data-tl-fb="changeValueFeedback" maxlength="80" placeholder="bot.deriv.me says">
+        <div class="balance-manager-feedback" id="changeValueFeedback"></div>
       </div>
 
       <div class="balance-manager-card">
@@ -544,6 +554,21 @@
         if(fbk){ fbk.textContent = 'Guardado ✓'; fbk.classList.add('show'); setTimeout(() => fbk.classList.remove('show'), 2200); }
       }));
     })();
+
+    // ===== Textos personalizados de las ventanas (vacío = texto original) =====
+    document.querySelectorAll('[data-tl-text]').forEach((inp) => {
+      const key = inp.dataset.tlText, fbk = document.getElementById(inp.dataset.tlFb);
+      try { inp.value = localStorage.getItem(key) || ''; } catch(_) {}
+      let timer;
+      inp.addEventListener('input', () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          const v = inp.value.trim();
+          try { if(v) localStorage.setItem(key, v); else localStorage.removeItem(key); } catch(_) {}
+          if(fbk){ fbk.textContent = v ? 'Guardado ✓' : 'Texto original restaurado ✓'; fbk.classList.remove('error'); fbk.classList.add('show'); clearTimeout(fbk._t); fbk._t = setTimeout(() => fbk.classList.remove('show'), 2200); }
+        }, 400);
+      });
+    });
 
     // ===== Porcentaje de ganancia =====
     (function(){
