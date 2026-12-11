@@ -400,8 +400,23 @@ const ensureDigitPicker = block => {
  * Crea / actualiza / elimina el selector según el tipo de operación y el valor del input PREDICTION.
  * No emite eventos del workspace (es solo una vista).
  */
+export const DIGIT_PICKER_ENABLED = false;
+
 export const refreshDigitPicker = block => {
     if (!block.workspace || block.isInFlyout) return;
+    if (!DIGIT_PICKER_ENABLED) {
+        // Selector desactivado: la fila de dígitos 0-9 no se muestra nunca. La predicción se elige en el
+        // input PREDICTION y Even / Odd en el bloque "Purchase". Se quitan restos de XML antiguos para que
+        // no quede un dígito de paridad oculto que cambie Even / Odd sin que el usuario lo vea.
+        window.Blockly.Events.disable();
+        try {
+            removeDigitPicker(block);
+            if (block.parity_digit !== null && block.parity_digit !== undefined) block.parity_digit = null;
+        } finally {
+            window.Blockly.Events.enable();
+        }
+        return;
+    }
     const mode = DIGIT_TRADE_TYPE_MODES[block.selected_trade_type];
     const has_prediction_input = !!block.getInput('PREDICTION');
     const should_show = mode === 'parity' || (!!mode && has_prediction_input);

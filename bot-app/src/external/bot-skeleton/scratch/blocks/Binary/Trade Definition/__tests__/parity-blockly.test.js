@@ -14,7 +14,13 @@ jest.mock('../../../../utils', () => ({
     runIrreversibleEvents: jest.fn(),
     setCurrency: jest.fn(),
 }));
-jest.mock('../digit-picker', () => ({ isDigitPredictionInvalid: jest.fn(), refreshDigitPicker: jest.fn(), removeDigitPicker: jest.fn() }));
+const mockPicker = { enabled: true };
+jest.mock('../digit-picker', () => ({
+    get DIGIT_PICKER_ENABLED() {
+        return mockPicker.enabled;
+    },
+    isDigitPredictionInvalid: jest.fn(), refreshDigitPicker: jest.fn(), removeDigitPicker: jest.fn(),
+}));
 
 describe('trade_definition_tradeoptions: dígito de paridad', () => {
     let Block, generate;
@@ -42,6 +48,14 @@ describe('trade_definition_tradeoptions: dígito de paridad', () => {
         expect(code).toContain(`parity_digit       : ${d},`);
         expect(code).toContain('barrierOffset      : undefined');
         expect(code).toContain('prediction         : undefined');
+    });
+    it('con el selector de dígitos desactivado, un dígito guardado no cambia Even/Odd', () => {
+        mockPicker.enabled = false;
+        try {
+            expect(generate(fake('evenodd', 3))).toContain('parity_digit       : undefined,');
+        } finally {
+            mockPicker.enabled = true;
+        }
     });
     it('Even/Odd sin dígito emite undefined (compatibilidad con bloques antiguos)', () => {
         expect(generate(fake('evenodd', null))).toContain('parity_digit       : undefined,');

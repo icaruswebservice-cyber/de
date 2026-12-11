@@ -20,7 +20,12 @@ import {
     runIrreversibleEvents,
     setCurrency,
 } from '../../../utils';
-import { isDigitPredictionInvalid, refreshDigitPicker, removeDigitPicker } from './digit-picker';
+import {
+    DIGIT_PICKER_ENABLED,
+    isDigitPredictionInvalid,
+    refreshDigitPicker,
+    removeDigitPicker,
+} from './digit-picker';
 
 // Duraciones de respaldo (solo si el servidor no las entrega). Los contratos de dígitos son solo de ticks.
 const getFallbackDurations = trade_type => (isDigitTradeType(trade_type) ? getDigitFallbackDurations() : DURATIONS);
@@ -689,7 +694,9 @@ window.Blockly.JavaScript.javascriptGenerator.forBlock.trade_definition_tradeopt
     let prediction_value, barrier_offset_value, second_barrier_offset_value;
 
     // Dígito de paridad: solo Even/Odd. El motor lo usa para elegir Even (0,2,4,6,8) u Odd (1,3,5,7,9); nunca es barrera.
+    // Con el selector de dígitos desactivado no hay forma visible de elegirlo, así que no se usa.
     const parity_digit_value =
+        DIGIT_PICKER_ENABLED &&
         DIGIT_TRADE_TYPE_MODES[block.selected_trade_type] === 'parity' && parseDigit(block.parity_digit) !== null
             ? parseDigit(block.parity_digit)
             : undefined;
