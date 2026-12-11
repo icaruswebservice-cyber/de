@@ -635,3 +635,35 @@ a.pr-item{color:inherit;}
   .opt-plat{grid-template-columns:minmax(0,1fr);}
   .opt-tt{grid-template-columns:repeat(2,minmax(0,1fr));}
 }
+
+/* ----- Tarjeta MT5 (primera del carrusel de Home) ----- */
+.promo-slide.slide-mt5{background:#181c25;}
+.promo-art-mt5{position:absolute;right:1.5rem;top:50%;transform:translateY(-50%);height:6.875rem;width:auto;pointer-events:none;}
+.slide-mt5 .promo-text p{max-width:none;}
+.slide-mt5 .promo-close{background:rgba(255,255,255,.18);border-radius:50%;}
+.slide-mt5 .promo-close::before,.slide-mt5 .promo-close::after{content:"";position:absolute;left:50%;top:50%;width:0.625rem;height:1.5px;background:#fff;border-radius:1px;}
+.slide-mt5 .promo-close::before{transform:translate(-50%,-50%) rotate(45deg);}
+.slide-mt5 .promo-close::after{transform:translate(-50%,-50%) rotate(-45deg);}
+@media (max-width:860px){
+  .promo-art-mt5{right:0.5rem;height:5.75rem;}
+}
+
+/* ----- Options › Presentado en celular: tarjetas apiladas con swipe (como el video) ----- */
+.opt-dots{display:none;}
+@media (max-width:860px){
+  .opt-feat{display:grid;padding-top:0.75rem;touch-action:pan-y;user-select:none;-webkit-user-select:none;}
+  .opt-feat .opt-fc{grid-area:1/1;transition:transform .32s cubic-bezier(.4,0,.2,1),opacity .32s ease;will-change:transform;transform-origin:50% 0;}
+  .opt-feat .opt-fc.is-front{z-index:3;}
+  .opt-feat .opt-fc.is-leaving{z-index:4;}
+  .opt-feat .opt-fc.is-back{z-index:2;transform:translateY(-0.75rem) scale(0.92);padding-top:0;pointer-events:none;}
+  .opt-feat .opt-fc.is-back .opt-media{border-radius:0.8rem 0.8rem 0 0;}
+  .opt-feat .opt-fc.is-hidden{z-index:1;opacity:0;pointer-events:none;}
+  .opt-feat .opt-fc.is-drag,.opt-feat .opt-fc.no-anim{transition:none;}
+  .opt-feat .opt-fc{background:#f6f6f7;}
+  .opt-feat .opt-media{border-radius:0.8rem 0.8rem 0.25rem 0.25rem;}
+  .opt-feat .opt-chips{flex-direction:column;align-items:flex-start;gap:0.45rem;max-width:60%;}
+  .opt-feat .opt-chips i{background:transparent;padding:0;font-size:0.72rem;font-weight:600;color:#111;white-space:normal;line-height:1rem;}
+  .opt-dots{display:flex;justify-content:center;gap:0.375rem;margin-top:1rem;}
+  .opt-dots i{width:0.3125rem;height:0.3125rem;border-radius:50%;background:#c9c9cc;cursor:pointer;}
+  .opt-dots i.on{background:#1a1a1a;}
+}

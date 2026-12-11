@@ -70,5 +70,8 @@
   "Continuous Indices": "Índices continuos",
   "Search...": "Buscar...",
   "Aceptar": "Aceptar",
-  "Cancelar": "Cancelar"
+  "Cancelar": "Cancelar",
+  "Import a bot from your computer or Google Drive, build it from scratch, or start with a quick strategy.": "Importe un bot desde su ordenador o Google Drive, créelo desde cero o empiece con una estrategia rápida.",
+  "Google Drive is not available yet. Please import your bot from your computer.": "Google Drive aún no está disponible. Importe su bot desde su ordenador.",
+  "Load strategy": "Cargar estrategia"
 }

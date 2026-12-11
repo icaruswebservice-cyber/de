@@ -36,7 +36,7 @@ import type { TAccount } from '@/types/api-types';
 const MOCK_REAL_ACCOUNT: TAccount = {
     loginid: 'CR0000001',
     currency: 'USD',
-    balance: 500,
+    balance: 0,
     is_virtual: 0,
 };
 

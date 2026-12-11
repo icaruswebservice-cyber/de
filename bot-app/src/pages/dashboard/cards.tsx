@@ -102,9 +102,9 @@ const Cards = observer(({ is_mobile, has_dashboard_strategies }: TCardProps) => 
                 /* [/AI] */
             },
         },
-    ]
-        // Hide the Google Drive tile when the feature isn't configured (no GD_* env vars).
-        .filter(action => action.id !== 'google-drive' || is_google_drive_configured);
+    ];
+    // The Google Drive tile is always shown (like on Deriv). If the GD_* keys
+    // aren't configured, the Google Drive tab explains it when signing in.
 
     return React.useMemo(
         () => (

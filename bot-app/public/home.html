@@ -28,7 +28,7 @@
 <title>Home | Deriv</title>
 <meta name="description" content="Simulador educativo independiente. No es Deriv ni ninguna plataforma de trading real, y no gestiona dinero real.">
 <link rel="stylesheet" href="assets/sim/css/browser-frame.css?v=20261017zq">
-<link rel="stylesheet" href="assets/sim/css/deriv-desktop.css?v=20261017zq">
+<link rel="stylesheet" href="assets/sim/css/deriv-desktop.css?v=20261211a">
 <link rel="stylesheet" href="assets/sim/css/deriv-mobile.css?v=20261017zq" media="(max-width:860px)">
 <link rel="stylesheet" href="assets/sim/css/deriv-icons.css?v=20261017zq">
 <link rel="stylesheet" href="assets/sim/css/digit-analyzer.css?v=20261129a">
@@ -112,6 +112,35 @@
     <!-- PROMO CAROUSEL (autoplay) -->
     <div class="promo-wrapper" id="promoWrap">
       <div class="promo-track" id="promoTrack">
+        <div class="promo-slide slide-mt5">
+          <svg class="promo-art-mt5" viewBox="0 0 110 120" aria-hidden="true">
+            <defs>
+              <linearGradient id="mt5Blue" x1="0" y1="0" x2="0.6" y2="1"><stop offset="0" stop-color="#3b82e8"/><stop offset="1" stop-color="#1d4fb8"/></linearGradient>
+              <linearGradient id="mt5Gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f4c766"/><stop offset=".55" stop-color="#c98d2c"/><stop offset="1" stop-color="#8a5a17"/></linearGradient>
+            </defs>
+            <rect x="14" y="2" width="6" height="26" rx="3" transform="rotate(8 17 15)" fill="url(#mt5Gold)"/>
+            <circle cx="9" cy="62" r="1" fill="#8b8f99"/><circle cx="96" cy="16" r="1" fill="#8b8f99"/><circle cx="104" cy="73" r="1" fill="#8b8f99"/>
+            <rect x="26" y="14" width="58" height="62" rx="9" fill="url(#mt5Blue)"/>
+            <path d="M26 58h58v9a9 9 0 0 1-9 9H35a9 9 0 0 1-9-9z" fill="#2b2d63"/>
+            <text x="55" y="45" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-weight="800" font-size="20" fill="#fff">MT5</text>
+            <text x="55" y="72" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-weight="700" font-size="10" fill="#fff">STD</text>
+            <ellipse cx="13" cy="66" rx="5" ry="6.5" fill="url(#mt5Gold)"/>
+            <ellipse cx="91" cy="70" rx="5.5" ry="7.5" transform="rotate(-15 91 70)" fill="url(#mt5Gold)"/>
+            <g transform="rotate(-3 55 92)">
+              <rect x="18" y="79" width="76" height="24" rx="2" fill="#ec3f4d"/>
+              <text x="22" y="97" font-family="Inter,Arial,sans-serif" font-weight="800" font-size="15" fill="#fff">20%</text>
+              <text x="74" y="89" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-weight="600" font-size="7.5" fill="#fff">Promo</text>
+              <text x="74" y="98" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-weight="600" font-size="7.5" fill="#fff">credit</text>
+              <rect x="57" y="100" width="37" height="11" rx="5.5" fill="#fff"/>
+              <text x="75.5" y="108" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-weight="700" font-size="6" fill="#e03a47">Up to $100</text>
+            </g>
+          </svg>
+          <button class="promo-close" type="button" aria-label="Cerrar"></button>
+          <div class="promo-text">
+            <h3>Consigue hasta $100 de crédito promocional</h3>
+            <p>Haz tu primera transferencia a Deriv MT5 Standard y consigue un 20&nbsp;% de crédito.</p>
+          </div>
+        </div>
         <div class="promo-slide slide-exchange">
           <video class="promo-art-vid" poster="assets/sim/video/promo_exchange.jpg" muted playsinline preload="auto" aria-hidden="true"><source src="assets/sim/video/promo_exchange.mp4" type="video/mp4"><source src="assets/sim/video/promo_exchange.webm" type="video/webm"></video></video>
           <button class="promo-close" type="button" aria-label="Cerrar"></button>
@@ -147,6 +176,7 @@
       </div>
     </div>
     <div class="promo-progress" id="promoProgress">
+      <div class="promo-dot"><span class="fill"></span></div>
       <div class="promo-dot"><span class="fill"></span></div>
       <div class="promo-dot"><span class="fill"></span></div>
       <div class="promo-dot"><span class="fill"></span></div>
@@ -334,8 +364,9 @@
     let index = 0;
     const total = dots.length;
     const duration = 4200;                       // medido en el video: ~4,2 s por tarjeta
-    const vids = track.querySelectorAll('video');
-    function playVideo(i){ vids.forEach((v, k) => { if (k === i) { try { v.currentTime = 0; const pr = v.play(); if (pr && pr.catch) pr.catch(()=>{}); } catch(_){} } else { v.pause(); } }); }
+    const slides = track.querySelectorAll('.promo-slide');
+    // Cada tarjeta puede o no tener video (la de MT5 es una imagen fija).
+    function playVideo(i){ slides.forEach((sl, k) => { const v = sl.querySelector('video'); if (!v) return; if (k === i) { try { v.currentTime = 0; const pr = v.play(); if (pr && pr.catch) pr.catch(()=>{}); } catch(_){} } else { v.pause(); } }); }
     document.querySelectorAll('.promo-close').forEach(b => b.addEventListener('click', () => {
       const w = document.getElementById('promoWrap'), pg = document.getElementById('promoProgress');
       clearInterval(timer); w.style.transition = pg.style.transition = 'opacity .25s'; w.style.opacity = pg.style.opacity = 0;

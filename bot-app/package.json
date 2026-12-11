@@ -6,13 +6,14 @@
     "node": ">=22"
   },
   "scripts": {
+    "predev": "node scripts/patch-smartcharts-line.js",
     "dev": "rsbuild dev --port 4003",
     "build": "rsbuild build",
     "start": "node server.js",
     "test": "jest",
     "type-check": "tsc --noEmit",
     "generate:brand-css": "node scripts/generate-brand-css.js",
-    "prebuild": "node scripts/generate-brand-css.js"
+    "prebuild": "node scripts/generate-brand-css.js && node scripts/patch-smartcharts-line.js"
   },
   "dependencies": {
     "@deriv-com/quill-ui": "1.18.1",

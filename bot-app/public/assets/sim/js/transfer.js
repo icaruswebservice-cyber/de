@@ -16,7 +16,7 @@
 
   // Cuentas disponibles: Options (saldo del gráfico) y Billetera USD son las únicas con saldo movible.
   var ACCOUNTS = [
-    { id: 'options', sec: 'Comercio', name: 'Options', cur: 'USD', img: 'cx_options.png', sq: true },
+    { id: 'options', sec: 'Comercio', name: 'Options', cur: 'USD', img: '../Options.webp', sq: true },
     { id: 'usd', sec: 'Billetera', name: 'US Dollar', short: 'Billetera', cur: 'USD', img: 'cx_us.png' },
     { id: 'usdt_tron', sec: 'Billetera', name: 'USDT (Tron)', short: 'Billetera', cur: 'USDT', img: 'cx_usdt_tron.png', fixed: '0.00' },
     { id: 'usdt_eth', sec: 'Billetera', name: 'USDT (Ethereum)', short: 'Billetera', cur: 'USDT', img: 'cx_usdt_eth.png', fixed: '0.00' },

@@ -23,7 +23,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Options | Deriv</title>
 <link rel="stylesheet" href="assets/sim/css/browser-frame.css?v=20261017zq">
-<link rel="stylesheet" href="assets/sim/css/deriv-desktop.css?v=20261017zq">
+<link rel="stylesheet" href="assets/sim/css/deriv-desktop.css?v=20261211a">
 <link rel="stylesheet" href="assets/sim/css/deriv-mobile.css?v=20261017zq" media="(max-width:860px)">
 <link rel="stylesheet" href="assets/sim/css/deriv-icons.css?v=20261017zq">
 </head>
@@ -56,7 +56,7 @@
 
     <section class="dd-section">
       <div class="section-title" style="margin-bottom:0.75rem">Presentado</div>
-      <div class="opt-feat">
+      <div class="opt-feat" id="optFeat">
         <div class="opt-fc">
           <div class="opt-media"><video class="opt-vid" poster="assets/sim/video/opt_rise.jpg" autoplay muted loop playsinline preload="auto" aria-hidden="true"><source src="assets/sim/video/opt_rise.mp4" type="video/mp4"><source src="assets/sim/video/opt_rise.webm" type="video/webm"></video></div>
           <div class="opt-fb"><b>Subida/Caída</b><span>Prediga si el precio de mercado subirá o bajará al final de su contrato.</span></div>
@@ -68,6 +68,7 @@
           <div class="opt-ff"><div class="opt-chips"><i>Comercio 24 horas al día, 5 días a la semana</i><i>Desde 1 USD</i></div><button type="button" class="opt-go">Opere ahora</button></div>
         </div>
       </div>
+      <div class="opt-dots" id="optDots" aria-hidden="true"></div>
     </section>
 
     <section class="dd-section">
@@ -104,6 +105,84 @@
 </div>
 <div id="ddBottomNav"></div>
 <script src="assets/sim/js/deriv-shell.js?v=20261207a"></script>
+<script>
+/* ===== Presentado (celular): tarjetas apiladas que se deslizan, como en el video =====
+   La tarjeta de enfrente se arrastra con el dedo; la siguiente asoma por arriba
+   (franja oscura). Al soltar pasando el umbral, sale hacia el lado y la de atrás
+   pasa al frente. En PC (>860px) las tarjetas siguen lado a lado. */
+(function(){
+  const deck = document.getElementById('optFeat');
+  const dotsBox = document.getElementById('optDots');
+  if (!deck || !dotsBox) return;
+  const cards = Array.from(deck.querySelectorAll('.opt-fc'));
+  if (cards.length < 2) return;
+  const mq = window.matchMedia('(max-width:860px)');
+  let front = 0, startX = 0, startY = 0, dx = 0, dragging = false, decided = false, busy = false;
+  dotsBox.innerHTML = cards.map(() => '<i></i>').join('');
+  const dots = Array.from(dotsBox.children);
+
+  function paint(){
+    cards.forEach((c, i) => {
+      const pos = (i - front + cards.length) % cards.length;
+      c.classList.toggle('is-front', pos === 0);
+      c.classList.toggle('is-back', pos === 1);
+      c.classList.toggle('is-hidden', pos > 1);
+      c.style.transform = '';
+      c.style.opacity = '';
+    });
+    dots.forEach((d, i) => d.classList.toggle('on', i === front));
+  }
+  function go(dir){
+    if (busy) return;
+    busy = true;
+    const cur = cards[front];
+    cur.classList.add('is-leaving');
+    cur.style.transform = `translateX(${dir < 0 ? -110 : 110}%) rotate(${dir < 0 ? -4 : 4}deg)`;
+    cur.style.opacity = '0';
+    front = (front + 1) % cards.length;
+    const nxt = cards[front];
+    nxt.classList.remove('is-back'); nxt.classList.add('is-front');
+    dots.forEach((d, i) => d.classList.toggle('on', i === front));
+    setTimeout(() => {
+      cur.classList.add('no-anim'); cur.classList.remove('is-leaving');
+      paint();
+      void cur.offsetWidth; cur.classList.remove('no-anim');
+      busy = false;
+    }, 320);
+  }
+  deck.addEventListener('pointerdown', e => {
+    if (!mq.matches || busy || e.target.closest('.opt-go')) return;
+    const c = cards[front];
+    if (!c.contains(e.target)) return;
+    dragging = true; decided = false; dx = 0; startX = e.clientX; startY = e.clientY;
+  });
+  deck.addEventListener('pointermove', e => {
+    if (!dragging) return;
+    const mx = e.clientX - startX, my = e.clientY - startY;
+    if (!decided) {
+      if (Math.abs(mx) < 6 && Math.abs(my) < 6) return;
+      decided = true;
+      if (Math.abs(my) > Math.abs(mx)) { dragging = false; return; }   // scroll vertical: no es swipe
+      cards[front].classList.add('is-drag');
+      try { deck.setPointerCapture(e.pointerId); } catch(_){}
+    }
+    dx = mx;
+    cards[front].style.transform = `translateX(${dx}px) rotate(${dx / 40}deg)`;
+  });
+  function end(){
+    if (!dragging) return;
+    dragging = false;
+    const c = cards[front];
+    c.classList.remove('is-drag');
+    if (Math.abs(dx) > Math.min(80, c.offsetWidth * 0.22)) go(dx < 0 ? -1 : 1);
+    else c.style.transform = '';
+  }
+  deck.addEventListener('pointerup', end);
+  deck.addEventListener('pointercancel', end);
+  dots.forEach((d, i) => d.addEventListener('click', () => { if (i !== front) go(-1); }));
+  paint();
+})();
+</script>
 <script>
 /* ================= WebSocket de mercados — gráficas en vivo ================= */
 const APP_ID = 1089;

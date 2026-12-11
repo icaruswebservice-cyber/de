@@ -165,6 +165,14 @@ export default class GoogleDriveStore {
     };
 
     async signIn() {
+        if (!this.is_google_drive_configured || !this.client) {
+            botNotification(
+                localize('Google Drive is not available yet. Please import your bot from your computer.'),
+                undefined,
+                { closeButton: false }
+            );
+            return;
+        }
         if (!this.is_authorised) {
             await this.client.requestAccessToken();
         }

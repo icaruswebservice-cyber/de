@@ -17,8 +17,7 @@ import Recent from './recent';
 import RecentFooter from './recent-footer';
 
 const LoadModal: React.FC = observer(() => {
-    const { load_modal, dashboard, google_drive } = useStore();
-    const { is_google_drive_configured } = google_drive;
+    const { load_modal, dashboard } = useStore();
     const {
         active_index,
         is_load_modal_open,
@@ -57,11 +56,9 @@ const LoadModal: React.FC = observer(() => {
                     <div label={localize('Local')}>
                         <Local />
                     </div>
-                    {is_google_drive_configured && (
-                        <div label='Google Drive'>
-                            <GoogleDrive />
-                        </div>
-                    )}
+                    <div label='Google Drive'>
+                        <GoogleDrive />
+                    </div>
                 </Tabs>
             </MobileFullPageModal>
         );
@@ -92,11 +89,9 @@ const LoadModal: React.FC = observer(() => {
                     <div label={localize('Local')}>
                         <Local />
                     </div>
-                    {is_google_drive_configured && (
-                        <div label='Google Drive'>
-                            <GoogleDrive />
-                        </div>
-                    )}
+                    <div label='Google Drive'>
+                        <GoogleDrive />
+                    </div>
                 </Tabs>
             </Modal.Body>
             {has_recent_strategies && (
