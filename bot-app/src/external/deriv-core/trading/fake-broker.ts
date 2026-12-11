@@ -55,7 +55,12 @@ import { api_base } from '@/external/bot-skeleton/services/api/api-base';
 import { CONNECTION_STATUS, connectionStatus$ } from '@/external/bot-skeleton/services/api/observables/connection-status-stream';
 import { isDigitContract } from '@/external/bot-skeleton/utils/digit-contracts';
 import { formatExitQuote, getIndicesPayout, hasRealDigitPayout, settleDigitContract } from './digit-sim-settlement';
-import { applyMockBalanceDelta, getActiveMockAccount, isMockLoginAvailable } from '@/external/deriv-core/auth/mock-login';
+import {
+    applyMockBalanceDelta,
+    getActiveMockAccount,
+    getSpendableMockBalance,
+    isMockLoginAvailable,
+} from '@/external/deriv-core/auth/mock-login';
 
 let patchedApiRef: any = null;
 let watcherStarted = false;
@@ -417,7 +422,10 @@ async function handleBuy(data: any): Promise<any> {
           ? Number(cachedProposal?.payout) || price * 1.85
           : getIndicesPayout(price);
 
-    if (price > acc.balance) {
+    // Se compara con el saldo que ve el usuario (el configurado en home.html si
+    // existe), no solo con el saldo interno de la cuenta simulada.
+    const spendable = typeof getSpendableMockBalance === 'function' ? getSpendableMockBalance(acc.loginid) : acc.balance;
+    if (price > spendable) {
         return Promise.reject({
             error: { code: 'InsufficientBalance', message: 'You do not have enough funds in this account.' },
         });

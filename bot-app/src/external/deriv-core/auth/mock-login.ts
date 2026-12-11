@@ -30,6 +30,8 @@ import {
 import {
     applyConfiguredBalanceDelta,
     applyConfiguredRealBalanceDelta,
+    getConfiguredBalance,
+    getConfiguredRealBalance,
 } from '@/external/deriv-core/trading/display-balance';
 import type { TAccount } from '@/types/api-types';
 
@@ -138,6 +140,23 @@ export function switchMockAccount(loginid: string): void {
     if (!isMockLoginAvailable() || !mockAccounts[loginid]) return;
     activeMockLoginId = loginid;
     pushAuthState();
+}
+
+/**
+ * Saldo con el que se puede operar: el mismo que ve el usuario. Si el saldo
+ * de la cuenta está configurado (panel de home.html), manda ese; si no, el
+ * saldo interno de la cuenta simulada (que arranca en 0).
+ */
+export function getSpendableMockBalance(loginid: string): number {
+    const acc = mockAccounts[loginid];
+    if (!acc) return 0;
+    const configured =
+        loginid === MOCK_DEMO_ACCOUNT.loginid
+            ? getConfiguredBalance()
+            : loginid === MOCK_REAL_ACCOUNT.loginid
+              ? getConfiguredRealBalance()
+              : null;
+    return configured ?? acc.balance;
 }
 
 /**
