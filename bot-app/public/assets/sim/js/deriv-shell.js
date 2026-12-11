@@ -137,7 +137,15 @@
       '<div class="balance-manager-card"><div class="balance-manager-header"><span class="balance-manager-name">Resultado del bot (móvil)</span></div>' +
         '<label class="pp-radio"><input type="radio" name="ppBotAlert" id="ppBotAlertCenter"><span>En el centro (actual)</span></label>' +
         '<label class="pp-radio"><input type="radio" name="ppBotAlert" id="ppBotAlertTop"><span>En la parte superior</span></label>' +
+        '<label class="pp-text-label" for="ppBotAlertTitle">Título de la ventana</label>' +
+        '<input type="text" class="balance-input" id="ppBotAlertTitle" data-tl-text="tradelab-bot-alert-title" data-tl-fb="ppBotAlertFb" maxlength="80" placeholder="bot.deriv.me dice">' +
+        '<label class="pp-text-label" for="ppBotAlertButton">Texto del botón</label>' +
+        '<input type="text" class="balance-input" id="ppBotAlertButton" data-tl-text="tradelab-bot-alert-button" data-tl-fb="ppBotAlertFb" maxlength="30" placeholder="Aceptar">' +
         '<div class="balance-manager-feedback" id="ppBotAlertFb"></div></div>' +
+      '<div class="balance-manager-card"><div class="balance-manager-header"><span class="balance-manager-name">Ventana &quot;change value&quot; (móvil)</span></div>' +
+        '<label class="pp-text-label" for="ppChangeValueTitle">Título de la ventana</label>' +
+        '<input type="text" class="balance-input" id="ppChangeValueTitle" data-tl-text="tradelab-change-value-title" data-tl-fb="ppChangeValueFb" maxlength="80" placeholder="bot.deriv.me says">' +
+        '<div class="balance-manager-feedback" id="ppChangeValueFb"></div></div>' +
       row('Demo', 'Cuenta Demo', 'USD', 'Monto en USD') + row('Virtual', 'Cuenta Real', 'USD (sim)', 'Monto virtual');
   }
 
@@ -170,6 +178,19 @@
       });
     });
     paintBA();
+    // Textos personalizados de las ventanas (vacío = texto original)
+    root.querySelectorAll('[data-tl-text]').forEach(function (inp) {
+      var key = inp.getAttribute('data-tl-text');
+      try { inp.value = localStorage.getItem(key) || ''; } catch (_) {}
+      inp.addEventListener('input', function () {
+        clearTimeout(inp._t);
+        inp._t = setTimeout(function () {
+          var v = inp.value.trim();
+          try { if (v) localStorage.setItem(key, v); else localStorage.removeItem(key); } catch (_) {}
+          fb(inp.getAttribute('data-tl-fb'), v ? 'Guardado ✓' : 'Texto original restaurado ✓', false);
+        }, 400);
+      });
+    });
     root.querySelectorAll('.bal-btn').forEach(function (btn) {
       btn.addEventListener('click', function () {
         var acc = btn.dataset.account, input = $('pp' + (acc === 'demo' ? 'Demo' : 'Virtual') + 'Input');

@@ -34,6 +34,7 @@ export function installValueEditor(Blockly) {
             : 'text';
 
         requestEditor({
+            variant: 'change-value',
             message: 'change value:',
             value: this.getEditorText_(this.getValue()),
             kind,

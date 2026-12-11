@@ -22,6 +22,22 @@ function numericText(value, mode) {
     return pattern.test(value.trim()) && Number.isFinite(Number(normalized)) ? normalized : null;
 }
 
+// Textos personalizables desde el panel de la campana (vacío = texto original).
+export const TEXT_KEYS = {
+    botResultTitle: 'tradelab-bot-alert-title',
+    botResultButton: 'tradelab-bot-alert-button',
+    changeValueTitle: 'tradelab-change-value-title',
+};
+
+function customText(key, fallback) {
+    try {
+        const text = (localStorage.getItem(key) || '').trim();
+        return text || fallback;
+    } catch {
+        return fallback;
+    }
+}
+
 let editorId = 0;
 
 function buildEditor(request, modal, onFinish) {
@@ -32,7 +48,11 @@ function buildEditor(request, modal, onFinish) {
     const form = element('form', 'tl-editor-card');
     if (mobileInput) form.classList.add('tl-editor-card--mobile-input');
     if (botResult) form.classList.add('tl-editor-card--bot-result');
-    const titleText = mobileInput ? 'bot.deriv.me says' : botResult ? 'bot.deriv.me dice' : request.title || 'Editar valor';
+    const titleText = botResult
+        ? customText(TEXT_KEYS.botResultTitle, 'bot.deriv.me dice')
+        : request.variant === 'change-value' && mobileInput
+            ? customText(TEXT_KEYS.changeValueTitle, 'bot.deriv.me says')
+            : mobileInput ? 'bot.deriv.me says' : request.title || 'Editar valor';
     const title = element('strong', 'tl-editor-title', titleText);
     title.id = 'tl-editor-title-' + ++editorId;
     form.append(title);
@@ -64,7 +84,8 @@ function buildEditor(request, modal, onFinish) {
         cancel.addEventListener('click', () => onFinish(null));
         actions.append(cancel);
     }
-    const accept = button(mobileInput ? 'OK' : 'Aceptar', 'tl-editor-accept', 'submit');
+    const acceptText = botResult ? customText(TEXT_KEYS.botResultButton, 'Aceptar') : mobileInput ? 'OK' : 'Aceptar';
+    const accept = button(acceptText, 'tl-editor-accept', 'submit');
     actions.append(accept);
     form.append(actions);
     form.addEventListener('submit', event => {
